@@ -1,0 +1,529 @@
+{
+ "$comment": "Captured 2026-11-25 with User-Agent googlong-lengths/1 (+https://your-project-id.web.app), trimmed to the fields lengthLookup.ts reads. Wikidata wbsearchentities then wbgetentities (labels en|mul; claims P31, P577, P580, P2047 kept).",
+ "url": "https://www.wikidata.org/w/api.php?action=wbsearchentities&search=Independence+Day&language=en&type=item&limit=10&format=json",
+ "response": {
+  "search": {
+   "search": [
+    {
+     "id": "Q6016025",
+     "label": "Independence Day"
+    },
+    {
+     "id": "Q12744051",
+     "label": "Independence Day"
+    },
+    {
+     "id": "Q86591",
+     "label": "Independence Day"
+    },
+    {
+     "id": "Q56106",
+     "label": "Independence Day"
+    },
+    {
+     "id": "Q105387",
+     "label": "Independence Day"
+    },
+    {
+     "id": "Q55614400",
+     "label": "Independence Day"
+    },
+    {
+     "id": "Q14914657",
+     "label": "independence day"
+    },
+    {
+     "id": "Q4788791",
+     "label": "list of national independence days"
+    },
+    {
+     "id": "Q419595",
+     "label": "Independence Day"
+    },
+    {
+     "id": "Q387961",
+     "label": "Independence Day"
+    }
+   ]
+  },
+  "entitiesUrl": "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=Q6016025%7CQ12744051%7CQ86591%7CQ56106%7CQ105387%7CQ55614400%7CQ14914657%7CQ4788791%7CQ419595%7CQ387961&props=claims%7Clabels&languages=en%7Cmul&format=json",
+  "entities": {
+   "entities": {
+    "Q6016025": {
+     "id": "Q6016025",
+     "labels": {
+      "en": {
+       "language": "en",
+       "value": "Independence Day"
+      },
+      "mul": {
+       "language": "mul",
+       "value": "Independence Day"
+      }
+     },
+     "claims": {
+      "P31": [
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "entity-type": "item",
+           "numeric-id": 7889,
+           "id": "Q7889"
+          },
+          "type": "wikibase-entityid"
+         }
+        }
+       }
+      ],
+      "P577": [
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "time": "+1997-02-28T00:00:00Z",
+           "timezone": 0,
+           "before": 0,
+           "after": 0,
+           "precision": 11,
+           "calendarmodel": "http://www.wikidata.org/entity/Q1985727"
+          },
+          "type": "time"
+         }
+        }
+       }
+      ]
+     }
+    },
+    "Q12744051": {
+     "id": "Q12744051",
+     "labels": {
+      "en": {
+       "language": "en",
+       "value": "Independence Day"
+      },
+      "mul": {
+       "language": "mul",
+       "value": "Independence Day"
+      }
+     },
+     "claims": {
+      "P31": [
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "entity-type": "item",
+           "numeric-id": 7725634,
+           "id": "Q7725634"
+          },
+          "type": "wikibase-entityid"
+         }
+        }
+       }
+      ],
+      "P577": [
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "time": "+1996-01-00T00:00:00Z",
+           "timezone": 0,
+           "before": 0,
+           "after": 0,
+           "precision": 10,
+           "calendarmodel": "http://www.wikidata.org/entity/Q1985727"
+          },
+          "type": "time"
+         }
+        }
+       }
+      ]
+     }
+    },
+    "Q86591": {
+     "id": "Q86591",
+     "labels": {
+      "en": {
+       "language": "en",
+       "value": "Independence Day"
+      }
+     },
+     "claims": {
+      "P31": [
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "entity-type": "item",
+           "numeric-id": 5440532,
+           "id": "Q5440532"
+          },
+          "type": "wikibase-entityid"
+         }
+        }
+       },
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "entity-type": "item",
+           "numeric-id": 14914657,
+           "id": "Q14914657"
+          },
+          "type": "wikibase-entityid"
+         }
+        }
+       }
+      ]
+     }
+    },
+    "Q56106": {
+     "id": "Q56106",
+     "labels": {
+      "en": {
+       "language": "en",
+       "value": "Independence Day"
+      }
+     },
+     "claims": {
+      "P31": [
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "entity-type": "item",
+           "numeric-id": 927083,
+           "id": "Q927083"
+          },
+          "type": "wikibase-entityid"
+         }
+        }
+       },
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "entity-type": "item",
+           "numeric-id": 57598,
+           "id": "Q57598"
+          },
+          "type": "wikibase-entityid"
+         }
+        }
+       },
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "entity-type": "item",
+           "numeric-id": 1197685,
+           "id": "Q1197685"
+          },
+          "type": "wikibase-entityid"
+         }
+        }
+       },
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "entity-type": "item",
+           "numeric-id": 14914657,
+           "id": "Q14914657"
+          },
+          "type": "wikibase-entityid"
+         }
+        }
+       }
+      ]
+     }
+    },
+    "Q105387": {
+     "id": "Q105387",
+     "labels": {
+      "mul": {
+       "language": "mul",
+       "value": "Independence Day"
+      }
+     },
+     "claims": {
+      "P31": [
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "entity-type": "item",
+           "numeric-id": 11424,
+           "id": "Q11424"
+          },
+          "type": "wikibase-entityid"
+         }
+        }
+       }
+      ],
+      "P577": [
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "time": "+1996-10-03T00:00:00Z",
+           "timezone": 0,
+           "before": 0,
+           "after": 0,
+           "precision": 11,
+           "calendarmodel": "http://www.wikidata.org/entity/Q1985727"
+          },
+          "type": "time"
+         }
+        }
+       },
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "time": "+1996-09-19T00:00:00Z",
+           "timezone": 0,
+           "before": 0,
+           "after": 0,
+           "precision": 11,
+           "calendarmodel": "http://www.wikidata.org/entity/Q1985727"
+          },
+          "type": "time"
+         }
+        }
+       },
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "time": "+1996-10-02T00:00:00Z",
+           "timezone": 0,
+           "before": 0,
+           "after": 0,
+           "precision": 11,
+           "calendarmodel": "http://www.wikidata.org/entity/Q1985727"
+          },
+          "type": "time"
+         }
+        }
+       },
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "time": "+1996-00-00T00:00:00Z",
+           "timezone": 0,
+           "before": 0,
+           "after": 0,
+           "precision": 9,
+           "calendarmodel": "http://www.wikidata.org/entity/Q1985727"
+          },
+          "type": "time"
+         }
+        }
+       }
+      ],
+      "P2047": [
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "amount": "+144",
+           "unit": "http://www.wikidata.org/entity/Q7727"
+          },
+          "type": "quantity"
+         }
+        }
+       },
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "amount": "+145",
+           "unit": "http://www.wikidata.org/entity/Q7727"
+          },
+          "type": "quantity"
+         }
+        }
+       }
+      ]
+     }
+    },
+    "Q55614400": {
+     "id": "Q55614400",
+     "labels": {
+      "en": {
+       "language": "en",
+       "value": "Independence Day"
+      },
+      "mul": {
+       "language": "mul",
+       "value": "Independence Day"
+      }
+     },
+     "claims": {
+      "P31": [
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "entity-type": "item",
+           "numeric-id": 1197685,
+           "id": "Q1197685"
+          },
+          "type": "wikibase-entityid"
+         }
+        }
+       }
+      ]
+     }
+    },
+    "Q14914657": {
+     "id": "Q14914657",
+     "labels": {
+      "en": {
+       "language": "en",
+       "value": "independence day"
+      }
+     },
+     "claims": {
+      "P31": [
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "entity-type": "item",
+           "numeric-id": 134485872,
+           "id": "Q134485872"
+          },
+          "type": "wikibase-entityid"
+         }
+        }
+       }
+      ]
+     }
+    },
+    "Q4788791": {
+     "id": "Q4788791",
+     "labels": {
+      "en": {
+       "language": "en",
+       "value": "list of national independence days"
+      }
+     },
+     "claims": {
+      "P31": [
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "entity-type": "item",
+           "numeric-id": 13406463,
+           "id": "Q13406463"
+          },
+          "type": "wikibase-entityid"
+         }
+        }
+       }
+      ]
+     }
+    },
+    "Q419595": {
+     "id": "Q419595",
+     "labels": {
+      "en": {
+       "language": "en",
+       "value": "Independence Day"
+      }
+     },
+     "claims": {
+      "P31": [
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "entity-type": "item",
+           "numeric-id": 88173204,
+           "id": "Q88173204"
+          },
+          "type": "wikibase-entityid"
+         }
+        }
+       },
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "entity-type": "item",
+           "numeric-id": 1197685,
+           "id": "Q1197685"
+          },
+          "type": "wikibase-entityid"
+         }
+        }
+       }
+      ]
+     }
+    },
+    "Q387961": {
+     "id": "Q387961",
+     "labels": {
+      "en": {
+       "language": "en",
+       "value": "Independence Day"
+      }
+     },
+     "claims": {
+      "P31": [
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "entity-type": "item",
+           "numeric-id": 7725634,
+           "id": "Q7725634"
+          },
+          "type": "wikibase-entityid"
+         }
+        }
+       }
+      ],
+      "P577": [
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "time": "+1995-06-13T00:00:00Z",
+           "timezone": 0,
+           "before": 0,
+           "after": 0,
+           "precision": 11,
+           "calendarmodel": "http://www.wikidata.org/entity/Q1985727"
+          },
+          "type": "time"
+         }
+        }
+       },
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "time": "+1995-01-01T00:00:00Z",
+           "timezone": 0,
+           "before": 0,
+           "after": 0,
+           "precision": 9,
+           "calendarmodel": "http://www.wikidata.org/entity/Q1985727"
+          },
+          "type": "time"
+         }
+        }
+       }
+      ]
+     }
+    }
+   }
+  }
+ }
+}

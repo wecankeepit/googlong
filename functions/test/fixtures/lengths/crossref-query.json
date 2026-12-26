@@ -1,0 +1,104 @@
+{
+ "$comment": "Captured 2026-11-25 with User-Agent googlong-lengths/1 (+https://your-project-id.web.app), trimmed to the fields lengthLookup.ts reads. Crossref bibliographic query, no mailto.",
+ "url": "https://api.crossref.org/works?query.bibliographic=Molecular+structure+of+nucleic+acids%3A+a+structure+for+deoxyribose+nucleic+acid&rows=5&select=DOI%2Ctitle%2Cpage%2Cissued%2Ccontainer-title",
+ "response": {
+  "message": {
+   "items": [
+    {
+     "DOI": "10.1001/jama.1993.03500150078030",
+     "title": [
+      "MOLECULAR STRUCTURE OF NUCLEIC ACIDS"
+     ],
+     "page": "1966",
+     "issued": {
+      "date-parts": [
+       [
+        1993,
+        4,
+        21
+       ]
+      ]
+     },
+     "container-title": [
+      "JAMA"
+     ]
+    },
+    {
+     "DOI": "10.1007/bf02834980",
+     "title": [
+      "Molecular structure of nucleic acids"
+     ],
+     "page": "96-98",
+     "issued": {
+      "date-parts": [
+       [
+        2004,
+        11
+       ]
+      ]
+     },
+     "container-title": [
+      "Resonance"
+     ]
+    },
+    {
+     "DOI": "10.1038/248765a0",
+     "title": [
+      "Molecular Structure of Nucleic Acids: A Structure for Deoxyribose Nucleic Acid"
+     ],
+     "page": "765-765",
+     "issued": {
+      "date-parts": [
+       [
+        1974,
+        4,
+        26
+       ]
+      ]
+     },
+     "container-title": [
+      "Nature"
+     ]
+    },
+    {
+     "DOI": "10.1038/171737a0",
+     "title": [
+      "Molecular Structure of Nucleic Acids: A Structure for Deoxyribose Nucleic Acid"
+     ],
+     "page": "737-738",
+     "issued": {
+      "date-parts": [
+       [
+        1953,
+        4,
+        25
+       ]
+      ]
+     },
+     "container-title": [
+      "Nature"
+     ]
+    },
+    {
+     "DOI": "10.1176/appi.ajp.160.4.623",
+     "title": [
+      "Molecular Structure Of Nucleic Acids"
+     ],
+     "page": "623-624",
+     "issued": {
+      "date-parts": [
+       [
+        2003,
+        4,
+        1
+       ]
+      ]
+     },
+     "container-title": [
+      "American Journal of Psychiatry"
+     ]
+    }
+   ]
+  }
+ }
+}

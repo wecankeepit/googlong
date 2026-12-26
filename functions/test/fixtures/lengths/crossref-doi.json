@@ -1,0 +1,25 @@
+{
+ "$comment": "Captured 2026-11-25 with User-Agent googlong-lengths/1 (+https://your-project-id.web.app), trimmed to the fields lengthLookup.ts reads. Crossref works by DOI.",
+ "url": "https://api.crossref.org/works/10.1038%2F171737a0",
+ "response": {
+  "message": {
+   "DOI": "10.1038/171737a0",
+   "title": [
+    "Molecular Structure of Nucleic Acids: A Structure for Deoxyribose Nucleic Acid"
+   ],
+   "page": "737-738",
+   "issued": {
+    "date-parts": [
+     [
+      1953,
+      4,
+      25
+     ]
+    ]
+   },
+   "container-title": [
+    "Nature"
+   ]
+  }
+ }
+}

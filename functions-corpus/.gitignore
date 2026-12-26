@@ -1,0 +1,4 @@
+lib/
+node_modules/
+# Generated from functions/src by scripts/vendor-archive-client.mjs at every build; never edited here.
+src/vendor/

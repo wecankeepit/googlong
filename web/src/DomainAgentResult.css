@@ -1,0 +1,38 @@
+/* DomainAgentResult: the domain page's main panel. Uses the app's colour tokens from index.css. */
+.domainAgent { display: flex; flex-direction: column; gap: 10px; color: var(--fg); }
+.daRunning { font-size: 13px; color: var(--muted); }
+.daError { color: var(--warn); background: var(--warn-bg); padding: 6px 8px; border-radius: 4px; font-size: 13px; }
+.daWarn { color: var(--warn); font-size: 13px; }
+.daEmpty { font-size: 15px; }
+.daStatement { font-size: 13px; color: var(--muted); margin-top: 4px; }
+.daHits { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.daHit { border-top: 1px solid var(--line); padding-top: 10px; }
+.daHead { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.daRank { color: var(--muted); font-size: 12px; min-width: 1.5em; }
+.daGrade { font-weight: 600; font-size: 12px; padding: 0 5px; border-radius: 3px; background: var(--surface); }
+.daTitle { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--accent); text-decoration: none; font-size: 15px; }
+.daTitle:hover { text-decoration: underline; }
+.daMin { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.daUrl { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; margin-left: calc(1.5em + 8px); }
+.daWhy { font-size: 13px; margin: 4px 0 0 calc(1.5em + 8px); }
+.daEvidence { list-style: none; margin: 6px 0 0 calc(1.5em + 8px); padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.daEvidence q { quotes: "“" "”"; }
+.daLine { color: var(--muted); font-size: 11px; margin-right: 6px; white-space: nowrap; }
+.daNotRead, .daDropped { color: var(--muted); font-size: 12px; font-style: italic; margin: 4px 0 0 calc(1.5em + 8px); }
+.daOpened, .daSteps { font-size: 12px; }
+.daOpened summary, .daSteps summary { cursor: pointer; color: var(--muted); }
+.daSteps ol { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; }
+.daStep-tool { color: var(--fg); }
+.daStep-model, .daStep-stop { color: var(--muted); }
+.daT { display: inline-block; min-width: 3.2em; color: var(--muted); font-variant-numeric: tabular-nums; }
+.daMeta { color: var(--muted); font-size: 12px; }
+
+/* The keyword search's results (KeywordResults.tsx): the agent's cards, plus the matched words. */
+.kwResults mark { background: var(--accent-bg, rgba(255, 213, 0, 0.35)); color: inherit; border-radius: 2px; padding: 0 1px; }
+.kwTotal { margin: 0; }
+.kwStatus, .kwOrder { margin: 0; }
+.kwCount { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.kwDate { white-space: nowrap; }
+.kwPages { display: flex; align-items: center; gap: 10px; }
+.domainActions.kwAsk { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.kwUnchecked { color: var(--warn); font-size: 12px; white-space: nowrap; }

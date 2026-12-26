@@ -1,0 +1,492 @@
+{
+ "$comment": "Captured 2026-11-25 with User-Agent googlong-lengths/1 (+https://your-project-id.web.app), trimmed to the fields lengthLookup.ts reads. Wikidata wbsearchentities then wbgetentities (labels en|mul; claims P31, P577, P580, P2047 kept).",
+ "url": "https://www.wikidata.org/w/api.php?action=wbsearchentities&search=Grey%27s+Anatomy&language=en&type=item&limit=10&format=json",
+ "response": {
+  "search": {
+   "search": [
+    {
+     "id": "Q438406",
+     "label": "Grey's Anatomy"
+    },
+    {
+     "id": "Q2442428",
+     "label": "Grey's Anatomy: The Video Game"
+    },
+    {
+     "id": "Q438357",
+     "label": "Grey's Anatomy"
+    },
+    {
+     "id": "Q2472506",
+     "label": "Grey's Anatomy, season 8"
+    },
+    {
+     "id": "Q1840625",
+     "label": "Grey's Anatomy, season 3"
+    },
+    {
+     "id": "Q1840631",
+     "label": "Grey's Anatomy, season 5"
+    },
+    {
+     "id": "Q1840633",
+     "label": "Grey's Anatomy, season 2"
+    },
+    {
+     "id": "Q727353",
+     "label": "Grey's Anatomy, season 6"
+    },
+    {
+     "id": "Q56190474",
+     "label": "Grey's Anatomy, season 15"
+    },
+    {
+     "id": "Q14908443",
+     "label": "Grey's Anatomy, season 10"
+    }
+   ]
+  },
+  "entitiesUrl": "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=Q438406%7CQ2442428%7CQ438357%7CQ2472506%7CQ1840625%7CQ1840631%7CQ1840633%7CQ727353%7CQ56190474%7CQ14908443&props=claims%7Clabels&languages=en%7Cmul&format=json",
+  "entities": {
+   "entities": {
+    "Q438406": {
+     "id": "Q438406",
+     "labels": {
+      "en": {
+       "language": "en",
+       "value": "Grey's Anatomy"
+      }
+     },
+     "claims": {
+      "P31": [
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "entity-type": "item",
+           "numeric-id": 5398426,
+           "id": "Q5398426"
+          },
+          "type": "wikibase-entityid"
+         }
+        }
+       }
+      ],
+      "P580": [
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "time": "+2005-03-27T00:00:00Z",
+           "timezone": 0,
+           "before": 0,
+           "after": 0,
+           "precision": 11,
+           "calendarmodel": "http://www.wikidata.org/entity/Q1985727"
+          },
+          "type": "time"
+         }
+        }
+       }
+      ]
+     }
+    },
+    "Q2442428": {
+     "id": "Q2442428",
+     "labels": {
+      "en": {
+       "language": "en",
+       "value": "Grey's Anatomy: The Video Game"
+      },
+      "mul": {
+       "language": "mul",
+       "value": "Grey's Anatomy: The Video Game"
+      }
+     },
+     "claims": {
+      "P31": [
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "entity-type": "item",
+           "numeric-id": 7889,
+           "id": "Q7889"
+          },
+          "type": "wikibase-entityid"
+         }
+        }
+       }
+      ],
+      "P577": [
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "time": "+2009-03-10T00:00:00Z",
+           "timezone": 0,
+           "before": 0,
+           "after": 0,
+           "precision": 11,
+           "calendarmodel": "http://www.wikidata.org/entity/Q1985727"
+          },
+          "type": "time"
+         }
+        }
+       },
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "time": "+2009-03-12T00:00:00Z",
+           "timezone": 0,
+           "before": 0,
+           "after": 0,
+           "precision": 11,
+           "calendarmodel": "http://www.wikidata.org/entity/Q1985727"
+          },
+          "type": "time"
+         }
+        }
+       },
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "time": "+2009-03-13T00:00:00Z",
+           "timezone": 0,
+           "before": 0,
+           "after": 0,
+           "precision": 11,
+           "calendarmodel": "http://www.wikidata.org/entity/Q1985727"
+          },
+          "type": "time"
+         }
+        }
+       }
+      ]
+     }
+    },
+    "Q438357": {
+     "id": "Q438357",
+     "labels": {
+      "en": {
+       "language": "en",
+       "value": "Grey's Anatomy"
+      }
+     },
+     "claims": {
+      "P31": [
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "entity-type": "item",
+           "numeric-id": 107385595,
+           "id": "Q107385595"
+          },
+          "type": "wikibase-entityid"
+         }
+        }
+       }
+      ]
+     }
+    },
+    "Q2472506": {
+     "id": "Q2472506",
+     "labels": {
+      "en": {
+       "language": "en",
+       "value": "Grey's Anatomy, season 8"
+      }
+     },
+     "claims": {
+      "P31": [
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "entity-type": "item",
+           "numeric-id": 3464665,
+           "id": "Q3464665"
+          },
+          "type": "wikibase-entityid"
+         }
+        }
+       }
+      ],
+      "P580": [
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "time": "+2011-09-22T00:00:00Z",
+           "timezone": 0,
+           "before": 0,
+           "after": 0,
+           "precision": 11,
+           "calendarmodel": "http://www.wikidata.org/entity/Q1985727"
+          },
+          "type": "time"
+         }
+        }
+       }
+      ]
+     }
+    },
+    "Q1840625": {
+     "id": "Q1840625",
+     "labels": {
+      "en": {
+       "language": "en",
+       "value": "Grey's Anatomy, season 3"
+      }
+     },
+     "claims": {
+      "P31": [
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "entity-type": "item",
+           "numeric-id": 3464665,
+           "id": "Q3464665"
+          },
+          "type": "wikibase-entityid"
+         }
+        }
+       }
+      ],
+      "P580": [
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "time": "+2006-09-21T00:00:00Z",
+           "timezone": 0,
+           "before": 0,
+           "after": 0,
+           "precision": 11,
+           "calendarmodel": "http://www.wikidata.org/entity/Q1985727"
+          },
+          "type": "time"
+         }
+        }
+       }
+      ]
+     }
+    },
+    "Q1840631": {
+     "id": "Q1840631",
+     "labels": {
+      "en": {
+       "language": "en",
+       "value": "Grey's Anatomy, season 5"
+      }
+     },
+     "claims": {
+      "P31": [
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "entity-type": "item",
+           "numeric-id": 3464665,
+           "id": "Q3464665"
+          },
+          "type": "wikibase-entityid"
+         }
+        }
+       }
+      ],
+      "P580": [
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "time": "+2008-09-25T00:00:00Z",
+           "timezone": 0,
+           "before": 0,
+           "after": 0,
+           "precision": 11,
+           "calendarmodel": "http://www.wikidata.org/entity/Q1985727"
+          },
+          "type": "time"
+         }
+        }
+       }
+      ]
+     }
+    },
+    "Q1840633": {
+     "id": "Q1840633",
+     "labels": {
+      "en": {
+       "language": "en",
+       "value": "Grey's Anatomy, season 2"
+      }
+     },
+     "claims": {
+      "P31": [
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "entity-type": "item",
+           "numeric-id": 3464665,
+           "id": "Q3464665"
+          },
+          "type": "wikibase-entityid"
+         }
+        }
+       }
+      ],
+      "P580": [
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "time": "+2005-09-25T00:00:00Z",
+           "timezone": 0,
+           "before": 0,
+           "after": 0,
+           "precision": 11,
+           "calendarmodel": "http://www.wikidata.org/entity/Q1985727"
+          },
+          "type": "time"
+         }
+        }
+       }
+      ]
+     }
+    },
+    "Q727353": {
+     "id": "Q727353",
+     "labels": {
+      "en": {
+       "language": "en",
+       "value": "Grey's Anatomy, season 6"
+      }
+     },
+     "claims": {
+      "P31": [
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "entity-type": "item",
+           "numeric-id": 3464665,
+           "id": "Q3464665"
+          },
+          "type": "wikibase-entityid"
+         }
+        }
+       }
+      ],
+      "P580": [
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "time": "+2009-09-24T00:00:00Z",
+           "timezone": 0,
+           "before": 0,
+           "after": 0,
+           "precision": 11,
+           "calendarmodel": "http://www.wikidata.org/entity/Q1985727"
+          },
+          "type": "time"
+         }
+        }
+       }
+      ]
+     }
+    },
+    "Q56190474": {
+     "id": "Q56190474",
+     "labels": {
+      "en": {
+       "language": "en",
+       "value": "Grey's Anatomy, season 15"
+      }
+     },
+     "claims": {
+      "P31": [
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "entity-type": "item",
+           "numeric-id": 3464665,
+           "id": "Q3464665"
+          },
+          "type": "wikibase-entityid"
+         }
+        }
+       }
+      ],
+      "P580": [
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "time": "+2018-09-27T00:00:00Z",
+           "timezone": 0,
+           "before": 0,
+           "after": 0,
+           "precision": 11,
+           "calendarmodel": "http://www.wikidata.org/entity/Q1985727"
+          },
+          "type": "time"
+         }
+        }
+       }
+      ]
+     }
+    },
+    "Q14908443": {
+     "id": "Q14908443",
+     "labels": {
+      "en": {
+       "language": "en",
+       "value": "Grey's Anatomy, season 10"
+      }
+     },
+     "claims": {
+      "P31": [
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "entity-type": "item",
+           "numeric-id": 3464665,
+           "id": "Q3464665"
+          },
+          "type": "wikibase-entityid"
+         }
+        }
+       }
+      ],
+      "P580": [
+       {
+        "mainsnak": {
+         "datavalue": {
+          "value": {
+           "time": "+2013-09-26T00:00:00Z",
+           "timezone": 0,
+           "before": 0,
+           "after": 0,
+           "precision": 11,
+           "calendarmodel": "http://www.wikidata.org/entity/Q1985727"
+          },
+          "type": "time"
+         }
+        }
+       }
+      ]
+     }
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,40 @@
+{
+  "_note": "Invented hits for the lengths harness (PLAN, \"Every hit gets a length\"). No real query, no cached search: titles, shows and URLs are made up, and the example.* hosts resolve nowhere.",
+  "hits": [
+    { "url": "https://essays.example/long-read", "title": "A long essay, measured", "kind": null, "source": "web", "minutes": 42, "how": "measured · 10,500 words" },
+    { "url": "https://essays.example/short-note", "title": "A short note, measured", "kind": null, "source": "web", "minutes": 4, "how": "measured · 1,000 words" },
+    { "url": "https://pods.example/ep/1", "title": "The Invented Hour - Tides", "kind": "podcast", "show": "The Invented Hour", "source": "podcast", "minutes": 31, "how": "listen (Tapesearch, this search)" },
+    { "url": "https://pods.example/ep/2", "title": "The Invented Hour - Bells", "kind": "podcast", "show": "The Invented Hour", "source": "podcast", "minutes": 58, "how": "listen (Tapesearch, this search)" },
+    { "url": "https://pods.example/ep/3", "title": "Made-Up Radio - Lanterns", "kind": "podcast", "show": "Made-Up Radio", "source": "podcast", "minutes": 74, "how": "listen (Tapesearch, this search)" },
+    { "url": "https://pods.example/ep/4", "title": "Made-Up Radio - Ferries", "kind": "podcast", "show": "Made-Up Radio", "source": "podcast", "minutes": 22, "how": "listen (Tapesearch, this search)" },
+    { "url": "https://pods.example/ep/5", "title": "Pretend Weekly - Orchards", "kind": "podcast", "show": "Pretend Weekly", "source": "podcast", "minutes": 47, "how": "listen (Tapesearch, this search)" },
+    {
+      "url": "https://pods.example/ep/6", "title": "Pretend Weekly - Kilns", "kind": "podcast", "show": "Pretend Weekly", "source": "podcast",
+      "estimate": { "unit": "minutes", "value": 52, "low": 52, "high": 52, "tier": "stated", "matchedTitle": "Pretend Weekly — Kilns",
+        "evidence": { "source": "Tapesearch", "what": "stated duration 52.0 min (an earlier search)", "url": "https://pods.example/ep/6" } }
+    },
+    {
+      "url": "https://pods.example/ep/7", "title": "Pretend Weekly - Glaciers", "kind": "podcast", "show": "Pretend Weekly", "source": "podcast",
+      "estimate": { "unit": "minutes", "value": 46, "low": 43.7, "high": 64.4, "tier": "catalogue", "matchedTitle": "Pretend Weekly — Glaciers",
+        "evidence": { "source": "Apple Podcasts search", "what": "trackTimeMillis 2760000 (46.0 min)", "url": "https://podcasts.example/glaciers" } }
+    },
+    { "url": "https://pods.example/ep/8", "title": "Made-Up Radio - Harbours (no catalogue answer)", "kind": "podcast", "show": "Made-Up Radio", "source": "podcast", "estimate": null },
+    {
+      "url": "https://books.example/volume/9", "title": "An Invented History of Clocks", "kind": "book", "source": "books",
+      "estimate": { "unit": "pages", "value": 400, "low": 360, "high": 440, "tier": "catalogue", "matchedTitle": "An Invented History of Clocks",
+        "evidence": { "source": "Open Library", "what": "number_of_pages_median 400", "url": "https://openlibrary.example/works/OL0W" } }
+    },
+    {
+      "url": "https://journal.example/10.0000/made-up", "title": "On Imaginary Tides: A Study", "kind": "paper", "source": "scholar",
+      "estimate": { "unit": "pages", "value": 18, "low": 18, "high": 25, "tier": "catalogue", "matchedTitle": "On Imaginary Tides: A Study",
+        "evidence": { "source": "OpenAlex", "what": "biblio pages 101–118", "url": "https://openalex.example/W0" } }
+    },
+    {
+      "url": "https://scripts.example/film/imaginary", "title": "The Imaginary Voyage (1999)", "kind": "film", "source": "film",
+      "estimate": { "unit": "minutes", "value": 128, "low": 128, "high": 128, "tier": "catalogue", "matchedTitle": "The Imaginary Voyage",
+        "evidence": { "source": "Wikidata", "what": "P2047 duration 128 min", "url": "https://wikidata.example/wiki/Q0" } }
+    },
+    { "url": "https://walled.example/story", "title": "A page that could not be read", "kind": null, "source": "web", "estimate": null },
+    { "url": "https://slow.example/page", "title": "A page still being measured", "kind": null, "source": "web", "pending": true }
+  ]
+}

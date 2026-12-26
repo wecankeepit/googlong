@@ -1,0 +1,22 @@
+{
+ "$comment": "Captured 2026-11-25 with User-Agent googlong-lengths/1 (+https://your-project-id.web.app), trimmed to the fields lengthLookup.ts reads. Apple public search, entity podcastEpisode.",
+ "url": "https://itunes.apple.com/search?term=stuff+you+should+know+how+area+51+works&entity=podcastEpisode&limit=25&media=podcast",
+ "response": {
+  "results": [
+   {
+    "collectionName": "Stuff You Should Know",
+    "trackName": "Selects: How Area 51 Works",
+    "releaseDate": "2025-09-27T09:00:00Z",
+    "trackTimeMillis": 3050000,
+    "trackViewUrl": "https://podcasts.apple.com/us/podcast/selects-how-area-51-works/id278981407?i=1000728685797&uo=4"
+   },
+   {
+    "collectionName": "Stuff You Should Know",
+    "trackName": "How Area 51 Works",
+    "releaseDate": "2019-06-13T09:00:00Z",
+    "trackTimeMillis": 3047000,
+    "trackViewUrl": "https://podcasts.apple.com/us/podcast/how-area-51-works/id278981407?i=1000441371908&uo=4"
+   }
+  ]
+ }
+}

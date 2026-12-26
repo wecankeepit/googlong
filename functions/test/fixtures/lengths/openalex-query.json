@@ -1,0 +1,68 @@
+{
+ "$comment": "Captured 2026-11-25 with User-Agent googlong-lengths/1 (+https://your-project-id.web.app), trimmed to the fields lengthLookup.ts reads. OpenAlex works search.",
+ "url": "https://api.openalex.org/works?search=Molecular+structure+of+nucleic+acids%3A+a+structure+for+deoxyribose+nucleic+acid&per-page=5&select=id%2Cdoi%2Ctitle%2Cpublication_year%2Cbiblio",
+ "response": {
+  "results": [
+   {
+    "id": "https://openalex.org/W2126466006",
+    "doi": "https://doi.org/10.1038/171737a0",
+    "title": "Molecular Structure of Nucleic Acids: A Structure for Deoxyribose Nucleic Acid",
+    "publication_year": 1953,
+    "biblio": {
+     "volume": "171",
+     "issue": "4356",
+     "first_page": "737",
+     "last_page": "738"
+    }
+   },
+   {
+    "id": "https://openalex.org/W2995121509",
+    "doi": "https://doi.org/10.1007/bf02834980",
+    "title": "Molecular structure of nucleic acids: A structure for deoxyribose nucleic acid",
+    "publication_year": 2004,
+    "biblio": {
+     "volume": "9",
+     "issue": "11",
+     "first_page": "96",
+     "last_page": "98"
+    }
+   },
+   {
+    "id": "https://openalex.org/W1547976002",
+    "doi": "https://doi.org/10.1001/jama.269.15.1966",
+    "title": "Molecular structure of nucleic acids. A structure for deoxyribose nucleic acid. 1953",
+    "publication_year": 1993,
+    "biblio": {
+     "volume": "269",
+     "issue": "15",
+     "first_page": "1966",
+     "last_page": "1967"
+    }
+   },
+   {
+    "id": "https://openalex.org/W2279743539",
+    "doi": "https://doi.org/10.1038/248765a0",
+    "title": "Molecular Structure of Nucleic Acids: A Structure for Deoxyribose Nucleic Acid",
+    "publication_year": 1974,
+    "biblio": {
+     "volume": "248",
+     "issue": "5451",
+     "first_page": "765",
+     "last_page": "765"
+    }
+   },
+   {
+    "id": "https://openalex.org/W2071494482",
+    "doi": "https://doi.org/10.1001/jama.1993.03500150078030",
+    "title": "MOLECULAR STRUCTURE OF NUCLEIC ACIDS: A Structure for Deoxyribose Nucleic Acid",
+    "publication_year": 1993,
+    "biblio": {
+     "volume": "269",
+     "issue": "15",
+     "first_page": "1966",
+     "last_page": "1966"
+    }
+   }
+  ]
+ }
+}

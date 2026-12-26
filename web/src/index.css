@@ -1,0 +1,464 @@
+@font-face {
+  font-family: "Special Elite";
+  src: url("./assets/fonts/specialelite-webfont.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: fallback;
+}
+
+/* bloomwinnow's palette, adopted 2026-11-17, under googlong's own token names. The names stay
+   because every rule and node2bio's inline styles use them; the values are bloomwinnow's:
+   --bg its --background, --fg its --foreground, --muted its --muted-foreground (googlong's
+   --muted has always been a TEXT colour; bloomwinnow's --muted is a surface, which here is
+   --surface), --line its --border. The accent, the warn pair and --field are googlong's own and
+   are held to the same AA audit (test/contrast.test.mjs) on every ground they meet. */
+:root {
+  --bg: #ffffff;
+  --fg: #0b0f1a;
+  --muted: #64748b;
+  --line: #e2e8f0;
+  --surface: #f1f5f9;
+  --accent: #1f5fbf;
+  --accent-fg: #fff;
+  --field: #ffffff;
+  /* Warning, foreground and ground. Both themes carry the pair because no single amber clears
+     4.5:1 on both grounds — measured, not judged. */
+  --warn: #9a5f00;
+  --warn-bg: #fff4e0;
+  /* The domain map's tile, one colour in each theme (DomainMap.tsx); --fg is read on it. */
+  --map-tile: #c9dbf7;
+  --dim: 0.55;
+  color-scheme: light;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+}
+/* Dark is a class on <html>, not a media query: the reader can choose it (the theme toggle in the
+   top-left cluster), and the system's preference is only the default (`shell/useTheme.ts`). Every
+   dark value is keyed to `.dark`, and the contrast audit reads exactly these rules as the dark
+   theme. */
+:root.dark {
+  --bg: #121212;
+  --fg: #fafafa;
+  --muted: #b3b3b3;
+  --line: #2e2e2e;
+  --surface: #242424;
+  --accent: #7aa7ff;
+  --accent-fg: #0b1a33;
+  --field: #1a1a1a;
+  --warn: #e0a83c;
+  --warn-bg: #3a2c10;
+  --map-tile: #1d3a6b;
+  color-scheme: dark;
+}
+/* No strong red clears 4.5:1 on both grounds — the closest, #e53935, reaches 4.04 and 4.40 —
+   so the error colour is a pair like everything else here. */
+.dark .error { color: #ef5350; }
+/* The mid-tone badge colours go muddy on the dark ground. */
+.dark .badge.view-ALL_PAGES { color: #7cc47f; }
+.dark .badge.view-PARTIAL, .dark .badge.paywalled { color: #e0a83c; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; border-radius: 6px; border: 1px solid var(--line); background: var(--field); padding: 6px 12px; }
+button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+button.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+button.small { padding: 2px 8px; font-size: 12px; }
+button.ghost:hover { color: var(--fg); border-color: var(--line); }
+button:disabled { opacity: 0.5; cursor: default; }
+/* A disabled primary button drops its accent fill, so it does not read as the action to press: the
+   field ground, muted text and a dashed edge, at full opacity (muted on field is an audited pair). */
+button.primary:disabled { background: var(--field); color: var(--muted); border-color: var(--line); border-style: dashed; opacity: 1; }
+input, select { background: var(--field); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
+input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+
+.searchbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.searchbar input[type="search"] { flex: 1 1 260px; min-width: 200px; font-size: 16px; }
+.logo { font-weight: 700; font-size: 20px; letter-spacing: -0.02em; color: var(--fg); margin-right: 4px; }
+
+/* dual-handle reading-time range, on its own header row so it has width */
+.rangerow { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 10px; }
+.rangelabel { font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rs-track { position: relative; flex: 1 1 220px; min-width: 150px; height: 28px; touch-action: none; cursor: pointer; }
+.rs-rail { position: absolute; top: 12px; left: 0; right: 0; height: 4px; border-radius: 2px; background: var(--line); }
+.rs-fill { position: absolute; top: 12px; height: 4px; border-radius: 2px; background: var(--accent); }
+.rs-handle { position: absolute; top: 6px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: var(--field); border: 2px solid var(--accent); }
+.rs-handle:hover { background: var(--accent); }
+.rs-handle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.settings { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-top: 10px; font-size: 13px; color: var(--muted); }
+.settings label { display: flex; flex-direction: column; gap: 3px; }
+.settings input, .settings select { width: 110px; padding: 4px 8px; font-size: 13px; }
+.grow { flex: 1; }
+.right { text-align: right; }
+
+.results { list-style: none; margin: 0; padding: 0; }
+.result { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.result.dimmed { opacity: 0.4; }
+.result.dimmed:hover { opacity: 0.8; }
+.groupline { font-size: 13px; margin: 20px 0 0; padding-top: 10px; border-top: 1px dashed var(--line); }
+.result .title { font-size: 17px; font-weight: 500; }
+/* Where a translated title came from. Quiet: it is provenance, not part of the title. */
+.titlelang { color: var(--muted); font-size: 13px; }
+.meta { display: flex; gap: 12px; flex-wrap: wrap; color: var(--muted); font-size: 13px; margin-top: 3px; }
+/* Real text so extractors and copy-paste do not run items together; invisible on screen.
+   In the flex row the negative margin cancels the gap the extra item would otherwise add. */
+.sep { font-size: 0; }
+.meta .sep { margin-left: -12px; }
+.printhead { margin: 0 0 12px; color: var(--muted); font-size: 12px; }
+/* A note under a control saying what it actually governs. */
+.hint { display: block; color: var(--muted); font-size: 11px; }
+
+/* The pages of the answer, numbered the way an ordinary search page numbers them. (This block used
+   to say "a grade is a page, so the tabs are uneven by design and their widths are information" —
+   true under tier tabs, false since page numbers replaced them.) */
+.tiers { display: flex; gap: 4px; margin: 0 0 10px; flex-wrap: wrap; }
+/* `flex: 1 1 0` with `min-width: 0`, NOT `margin-left: auto`, and the difference is the whole
+   requirement. The row wraps, and the notice appears thirty to sixty seconds in — so an item with a
+   real base width could push itself onto a second line and move every result down, which is the one
+   thing this notice must not do. A base of 0 can never force a wrap; it takes the space that is
+   left and ellipsizes when there is none. The degradation is that on a very narrow row it renders
+   as nothing, which is the right way to lose: silent, rather than shifting the page under a reader. */
+.refinednote { flex: 1 1 0; min-width: 0; align-self: center; text-align: right;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-size: 0.85rem; color: var(--muted); }
+.tiertab { background: none; border: 1px solid var(--line); border-radius: 6px; padding: 3px 10px;
+  font: inherit; font-size: 13px; color: var(--muted); }
+.tiertab:hover { color: var(--fg); }
+.tiertab.on { color: var(--accent-fg); background: var(--accent); border-color: var(--accent); }
+.tiercount { font-variant-numeric: tabular-nums; opacity: 0.75; }
+/* On paper only the page being printed exists, so the other tabs are noise. */
+@media print { .tiers { display: none; } }
+.meta .domain { color: var(--fg); opacity: 0.8; }
+.meta .time { margin-left: auto; font-variant-numeric: tabular-nums; }
+.meta .unmeasured { font-style: italic; }
+.chip { display: inline-block; border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-size: 11px; line-height: 16px; color: var(--muted); }
+.chip.rank { font-variant-numeric: tabular-nums; }
+/* The book the query actually named, as opposed to a book written about it. */
+.chip.work { border-color: currentColor; opacity: 0.9; }
+.chip.pdf { text-decoration: none; }
+.chip.pdf:hover { color: var(--fg); border-color: currentColor; }
+/* A chip that is a button: same look, plus a pointer and no browser button chrome. */
+.chip.tbtn { background: none; font: inherit; font-size: 11px; line-height: 16px; cursor: pointer; }
+.chip.tbtn:hover { color: var(--fg); }
+/* The grade. Weight carries it rather than colour: a red F beside a green A turns a judgement
+   into a verdict, and this one is a suggestion the reader is meant to argue with. A/B stand
+   out by being full-strength text; D/F recede to the same grey as the rest of the metadata. */
+.chip.grade { font-weight: 600; font-variant-numeric: tabular-nums; min-width: 12px; text-align: center; }
+.chip.grade-A, .chip.grade-B { color: var(--fg); border-color: currentColor; }
+.chip.grade-C { color: var(--fg); opacity: 0.75; }
+.chip.grade-D, .chip.grade-F { color: var(--muted); }
+/* Ungraded: a dash, not an F. */
+.chip.grade-none { color: var(--muted); opacity: 0.6; }
+.snippet.why { margin-top: 2px; }
+.whatlabel, .whylabel { font-weight: 600; }
+.interpretation { display: block; margin-top: 4px; }
+.transcript { margin: 6px 0 0; font-size: 13px; }
+.tjumps { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 4px; }
+.tjumps a { color: var(--muted); font-variant-numeric: tabular-nums; }
+.tnote { margin: 0 0 4px; color: var(--muted); font-size: 11px; }
+/* ~14 lines, then scroll: a full transcript would bury every result under it. */
+.tbody { max-height: 21em; overflow-y: auto; line-height: 1.5; color: var(--fg); opacity: 0.85;
+  border-left: 2px solid var(--line); padding: 2px 0 2px 10px; white-space: pre-wrap; }
+.tbody mark { background: var(--line); color: var(--fg); border-radius: 2px; }
+
+/* Floated so the title and meta wrap around it without a second layout container. */
+.result .thumb { float: right; width: 96px; max-width: 30%; margin: 2px 0 6px 12px; border-radius: 4px; }
+.csetoggle { display: flex; align-items: center; gap: 4px; color: var(--muted); white-space: nowrap; }
+.sources { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px 5px; margin: 0; }
+.sources legend { padding: 0 4px; font-size: 12px; }
+.srcopt { flex-direction: row !important; align-items: center; gap: 4px !important; white-space: nowrap; }
+/* A source cse mode will not search: still showing the user's non-cse choice, but inert, so
+   turning cse off gives them back the search they had. */
+.srcopt.inert { opacity: 0.45; }
+.srcopt input[type="checkbox"] { width: auto !important; }
+.nokey { opacity: 0.6; font-style: italic; }
+.badge { display: inline-block; border: 1px solid currentColor; border-radius: 4px; padding: 0 5px; font-size: 11px; line-height: 16px; margin-right: 6px; vertical-align: 1px; }
+.badge.paywalled { color: var(--warn); }
+.badge.limited { color: var(--muted); }
+.badge.view-ALL_PAGES { color: #2e7d32; }
+.badge.view-PARTIAL { color: var(--warn); }
+.badge.view-NO_PAGES { color: var(--muted); }
+.sources .lang { width: 44px !important; text-transform: lowercase; }
+/* A paragraph gap, matching .snippet: the backstory is its own sentence about the publisher,
+   not a continuation of the metadata line it was sitting against. */
+.domainsum { color: var(--muted); font-size: 13px; margin-top: 6px; }
+.domainsum.pending { opacity: 0.5; }
+.snippet.placeholder { opacity: 0.5; }
+.pagetype { color: var(--muted); font-size: 12px; text-transform: lowercase; margin-right: 8px; }
+.snippet { margin: 6px 0 0; color: var(--fg); opacity: 0.85; font-size: 14px; }
+.status { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 12px 0; color: var(--muted); font-size: 13px; }
+
+.center { min-height: 80vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
+.center .logo { font-size: 40px; margin: 0; font-family: "Special Elite", ui-monospace, monospace; font-weight: 400; }
+.muted { color: var(--muted); }
+.error { color: #c0392b; white-space: pre-wrap; }
+
+/* The refinement offer sits in the page-nav row, pushed to its end — present without competing
+   with the results it would reorder, and without a line of its own that would shift them. */
+
+/* The disambiguation picker. Nothing has been searched when this is on screen. */
+.picker { margin: 0 0 1rem; }
+.readings { list-style: none; margin: 0.5rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.reading { display: block; width: 100%; text-align: left; background: none; border: 1px solid var(--line);
+  border-radius: 6px; padding: 8px 10px; color: var(--fg); cursor: pointer; font: inherit; }
+.reading:hover, .reading:focus-visible { border-color: var(--accent); }
+.reading.asTyped { border-color: var(--accent); }
+
+/* The two-column picker. One grid, two fieldsets, and the fieldsets stack below the width where a
+   query and its explanation stop fitting side by side — a column narrow enough to wrap every line
+   is harder to compare than two columns read one after the other. */
+.columns { margin: 0 0 1rem; }
+.columnsGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 0.5rem; }
+@media (max-width: 720px) { .columnsGrid { grid-template-columns: 1fr; } }
+.column { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin: 0; min-width: 0; }
+.column legend { padding: 0 4px; font-size: 0.85em; color: var(--muted); }
+.pick { display: grid; grid-template-columns: auto 1fr; gap: 0 8px; align-items: baseline;
+  padding: 6px 4px; border-radius: 4px; cursor: pointer; }
+.pick:hover { background: var(--hover, rgba(127, 127, 127, 0.08)); }
+/* The row the code inserted. Marked so it is findable at a glance, not so it looks chosen —
+   whether it is chosen is the radio's job, and two things saying it would disagree eventually. */
+.pick.verbatim code { font-weight: 600; }
+/* `code` in a grid cell of its own, wrapping rather than overflowing: a long brief is the
+   common case on the right and a scrollbar per row would be unreadable. */
+.pick code { grid-column: 2; overflow-wrap: anywhere; }
+.pick .muted { grid-column: 2; font-size: 0.9em; }
+.pick input { grid-row: 1; grid-column: 1; }
+.columnsActions { display: flex; gap: 8px; margin-top: 8px; }
+.columnsActions .muted { align-self: center; font-size: 0.9em; }
+.pick .otherText { grid-column: 2; width: 100%; box-sizing: border-box; font: inherit; font-size: 0.95em; padding: 4px 6px; resize: vertical; }
+.pick.skip span:not(.muted) { grid-column: 2; }
+.pickerPanel { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); font-size: 0.95em; }
+.pickerPanel .seatTicks { margin: 0 0 6px; }
+.seatBrief { display: grid; gap: 4px; margin: 4px 0 8px; font-size: 13px; }
+.seatBrief textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 4px 6px; resize: vertical; }
+
+.railTitle { font-size: 13px; font-weight: 600; margin: 0 0 6px; }
+.railNote { margin: 0 0 8px; font-size: 12px; }
+.found { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+
+/* The left rail: a small nav section above the list, the chatbot pattern the user named. */
+.railNav { display: flex; gap: 6px; margin: 0 0 12px; }
+.visits { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.visit { display: block; width: 100%; text-align: left; background: none; border: 1px solid transparent;
+  border-radius: 6px; padding: 4px 8px; color: var(--muted); cursor: pointer; font: inherit; font-size: 13px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.visit:hover { color: var(--fg); border-color: var(--line); }
+.visit.on { color: var(--fg); border-color: var(--line); background: var(--field); }
+
+/* What each source was actually asked. Muted throughout: it sits above the results and must not
+   compete with them. No colour of its own — every value here is an existing variable, so the
+   panel cannot drift from the theme the way a hardcoded one did. */
+.asked { margin: 0 0 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; }
+.asked p { margin: 0; font-size: 12px; }
+.askedHead { margin-bottom: 4px !important; }
+.askedList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.askedSource { color: var(--fg); opacity: var(--dim); }
+.askedQ { color: var(--fg); }
+.askedNil { color: var(--muted); }
+.trace summary { cursor: pointer; font-size: 12px; }
+.traceText { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; margin: 8px 0; color: var(--fg); }
+.traceCopy { font-size: 12px; }
+
+/* What was actually searched, when it is not what was typed. Above the results, not under them:
+   the reader's own words are the only evidence that a derived query changed the question. */
+.replaced { margin: 0 0 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; }
+.replaced p { margin: 0; font-size: 13px; }
+.replaced p + p { margin-top: 4px; font-size: 12px; }
+.replacedQ { color: var(--fg); }
+.linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); cursor: pointer; text-decoration: underline; }
+
+/* The AI panel also named this address. Not a quality mark — §5 of the runner contract is explicit
+   that a panel citation says the address appeared in a member's reply and nothing more. */
+.chip.panelAlso { border-color: var(--accent); color: var(--accent-fg); background: var(--accent); }
+/* The synthesizer's own recall, kept visibly apart from what a member's reply carried. */
+.synthOnly { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
+.railSub { font-size: 0.85rem; font-weight: 600; margin: 0 0 4px; color: var(--muted); }
+/* A panel citation reconstructed from the audit: a member wrote the address in prose, not as a
+   link. Weaker evidence than an anchor, and marked rather than blended in. */
+.proseMark { font-style: italic; }
+/* The one place the rail asks the reader to act: a seat paused on an approval prompt they own. */
+.approvals { margin: 4px 0 0; padding-left: 18px; font-size: 0.85rem; color: var(--muted); }
+/* What the page is, under its title. **Clamped here, not in the prompt**: the dispatch template asks
+   for 100 characters, which is a request; two lines is a property the rail holds whatever arrives. */
+.foundNote { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden; margin: 2px 0 0; font-size: 0.85rem; line-height: 1.35; }
+/* Two members cited this address in their own replies. §5 says one citation is not evidence the page
+   exists, so two agreeing is the only thing on the rail that is more than one model's say-so — the
+   fact is visible, the seat names stay on hover. */
+.corroborated { font-size: 0.8rem; color: var(--accent); }
+
+/* ---------- the four-panel shell (src/shell/, after bloomwinnow) ----------------------------------
+   The shell's dozen Tailwind utilities, ported to classes. Positions are inline (computed); these
+   are what is left. The root is fixed and unselectable like bloomwinnow's, so a drag never paints
+   a selection across the chrome — and main, the top panel and the right panel turn selection back
+   on, because results, the agentic findings and the trace are things people copy. */
+/* The folded answers' bubble stands left of the two round panel buttons in that corner (wikiware/box.js). */
+:root { --wikiware-bubble-right: 124px; }
+/* The prompt box's row sits under the bottom panel, so the shell ends where that row begins (wikiware/box.js, `room: 'site'`). */
+.shellRoot { position: fixed; inset: 0 0 var(--wikiware-room, 0px); overflow: hidden; user-select: none; -webkit-user-select: none;
+  background: var(--bg); color: var(--fg); }
+.shellMain { position: absolute; overflow: auto; user-select: text; -webkit-user-select: text; }
+.shellPanel { position: absolute; overflow: auto; background: var(--bg); }
+.shellPanelL { border-right: 1px solid var(--line); }
+.shellPanelT { border-bottom: 1px solid var(--line); user-select: text; -webkit-user-select: text; }
+.shellPanelR { border-left: 1px solid var(--line); user-select: text; -webkit-user-select: text; }
+.shellPanelB { border-top: 1px solid var(--line); }
+.shellStrip { position: absolute; }
+.shellCluster { position: absolute; display: flex; align-items: center; }
+/* The circular control, ionoff's: arrows, the theme toggle, close-all. Sized by --tab, which the
+   shell sets per pointer class (40px desktop, 34px touch). */
+button.shellCircle { display: flex; flex-shrink: 0; align-items: center; justify-content: center;
+  width: var(--tab); height: var(--tab); padding: 0; border-radius: 9999px; border: 1px solid var(--line);
+  background: var(--bg); color: var(--fg); }
+button.shellCircle:hover { background: var(--surface); }
+button.shellCircle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* What each area holds. Main's column keeps googlong's 860px reading width, centred, and leaves
+   room top and bottom for the two control clusters that sit over its corners. */
+.mainBody { max-width: 860px; margin: 0 auto; padding: 72px 20px 72px; }
+.topBody { padding: 12px 20px 14px; }
+.leftBody { display: flex; flex-direction: column; gap: 12px; padding: 14px 12px; }
+.rightBody { padding: 14px 14px 60px; }
+
+/* The wordmark, in the typewriter face; in L at the top, large in main's empty state. */
+.wordmark { font-family: "Special Elite", ui-monospace, monospace; color: var(--fg); letter-spacing: 0.01em; }
+.wordmark.small { font-size: 22px; }
+.wordmark.large { font-size: 44px; line-height: 1.1; }
+.wordmarkLink { align-self: center; text-decoration: none; }
+.wordmarkLink:hover { text-decoration: none; opacity: 0.8; }
+.exampleAbout { font-size: 14px; }
+.exampleAbout p { margin: 0; }
+.exampleAbout button { align-self: flex-start; }
+.exampleTry { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 4px; }
+.emptyState { min-height: 60vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; }
+.emptyState p { margin: 0; }
+/* On --field, not --surface: the placeholder is muted text, which measures 4.34 on --surface. */
+.simulacrum { width: 100%; max-width: 640px; border: 1px solid var(--line); border-radius: 16px; background: var(--field); padding: 6px; }
+.simulacrum input { width: 100%; border: 0; background: transparent; font-size: 16px; }
+.simulacrum input:focus { outline: none; }
+
+/* The bottom panel. On the ordinary page, one quiet line; on a domain page, the map of its corpus
+   (DomainMap.tsx). Every tile is --map-tile, one colour in each theme, with --fg text (an audited
+   pair); cloned is a facet the reader adds, and its figures are words on the tile and in its name.
+   Hover, focus, selected, "N more" and changed-since-cloned are each an edge or a ground, not a fill. */
+.mapIntro { margin: 0; padding: 12px 20px; font-size: 13px; }
+.domainMap { padding: 10px 16px 12px; display: flex; flex-direction: column; gap: 6px; }
+.domainMap p { margin: 0; }
+.mapHead { font-size: 13px; font-variant-numeric: tabular-nums; }
+.mapNote { font-size: 12px; }
+.mapListing { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; }
+.mapControls { display: flex; gap: 6px 16px; flex-wrap: wrap; font-size: 12px; }
+.mapControl { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.mapControl .tiertab { font-size: 12px; padding: 1px 8px; }
+.mapCrumbs { font-size: 13px; overflow-wrap: anywhere; }
+/* The pills (FacetControls.tsx), wwwtopdf's two rows: the palette (measure and facets) and the facet
+   path. A pill is --fg on --surface with a --line edge, the same pairs as a tile, so no new colour
+   enters the contrast audit. A pill can be dragged by a finger, so the browser does not pan on it. */
+.facetControls { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.facetRow { display: flex; gap: 4px 10px; align-items: center; flex-wrap: wrap; }
+.facetPalette { gap: 4px; }
+.facetPath { min-height: 28px; border: 1px dashed transparent; border-radius: 6px; padding: 1px 2px; }
+.facetPath.dropping { border-color: var(--accent); }
+.pillSlot { display: inline-flex; align-items: center; gap: 2px; }
+.pill { display: inline-flex; align-items: center; gap: 1px; border: 1px solid var(--line); border-radius: 9999px;
+  background: var(--surface); color: var(--fg); padding: 1px 4px; touch-action: none; user-select: none; -webkit-user-select: none;
+  cursor: grab; font-variant-numeric: tabular-nums; }
+.pill button { border: 0; background: transparent; color: inherit; padding: 1px 5px; font-size: 12px; line-height: 1.4; min-width: 22px; }
+.pill button:disabled { opacity: var(--dim); }
+.pill .pillName { font-weight: 600; padding: 1px 4px; white-space: nowrap; }
+.pill.pillActive { border-color: var(--muted); }
+.pill.pillOff { opacity: var(--dim); cursor: default; }
+.pill.pillDragging { outline: 2px solid var(--accent); }
+.pill.pillEndpoint { cursor: default; border-style: dashed; padding: 2px 8px; }
+.dropMark { display: inline-block; width: 3px; height: 20px; background: var(--accent); border-radius: 2px; }
+.mapBackdrop { fill: var(--bg); }
+.mapCrumbs .linkish, .mapIntro a { font-size: inherit; }
+.mapBox { position: relative; width: 100%; overflow: hidden; flex: none; }
+/* A drag on the map selects. Under a finger that drag would also scroll the page, so the map keeps
+   the browser's panning (and drops its double-tap zoom, which would eat a double-tap) until the
+   multiselect toggle is on; then a finger's drag is the map's. A mouse or pen drags either way. */
+.mapSvg { display: block; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+.mapBox.multiselect .mapSvg { touch-action: none; }
+.mapEmpty { padding: 16px 0; font-size: 13px; }
+.mapTile { cursor: pointer; outline: none; }
+.mapTile.other { cursor: default; }
+.mapTileBg { fill: var(--map-tile); }
+.mapTileEdge { fill: none; stroke: var(--line); stroke-width: 1; }
+.mapTile:hover .mapTileEdge { stroke: var(--muted); }
+.mapTile:focus-visible .mapTileEdge { stroke: var(--accent); stroke-width: 3; }
+.mapTile.other .mapTileBg { fill: var(--bg); }
+/* Selected: a 3px edge in the text colour, inside the tile and drawn over every tile, so it is a
+   shape that no neighbour covers; the tile's accessible name says "selected" too. */
+.mapSelectedEdge { fill: none; stroke: var(--fg); stroke-width: 3; pointer-events: none; }
+.mapBand { fill: var(--accent); fill-opacity: 0.12; stroke: var(--accent); stroke-width: 1; stroke-dasharray: 4 3; pointer-events: none; }
+/* Changed since cloned: a dashed inner border (a shape, not a hue) beside the words on the tile. */
+.mapStaleEdge { fill: none; stroke: var(--fg); stroke-width: 1.5; stroke-dasharray: 5 3; pointer-events: none; }
+/* The label's size is set per tile (fitText.ts), so no font-size here: a stylesheet size would
+   override it. Its text is --fg, read on --map-tile, a pair in the contrast audit. */
+.mapText { pointer-events: none; overflow: hidden; }
+.mapLabel { fill: var(--fg); font-weight: 600; letter-spacing: 0; }
+.mapFigures { fill: var(--fg); font-variant-numeric: tabular-nums; }
+/* The reserved region under the map (DomainMapView.tsx): always drawn, every box in it a fixed
+   height, so its height is the same with or without a selection and the map keeps its size
+   (useMapFill.ts). What runs longer than its box scrolls inside it — reachable by a finger, not only
+   a pointer: the detail line 2 lines, the "selected" line 1 (sideways), the buttons 1 row
+   (sideways), the notes 3 lines. */
+.mapReserve { display: flex; flex-direction: column; gap: 4px; flex: none; }
+.mapDetail { font-size: 12px; line-height: 1.45; height: 2.9em; overflow-y: auto; font-variant-numeric: tabular-nums; }
+.mapSelection { display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--line); padding: 6px 0 4px; }
+.mapSelected { font-size: 13px; line-height: 1.45; height: 1.45em; white-space: nowrap; overflow-x: auto; overflow-y: hidden; }
+.mapActions { display: flex; gap: 6px; flex-wrap: nowrap; align-items: center; height: 28px; overflow-x: auto; overflow-y: hidden; }
+.mapActions > button { flex: none; }
+.mapNotes { font-size: 12px; line-height: 1.45; height: 4.35em; overflow-y: auto; }
+/* The domain page's scope, beside the search box: what every next query of this domain is limited to. */
+.scopeChip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; border: 1px solid var(--line);
+  border-radius: 9999px; padding: 2px 4px 2px 10px; font-size: 13px; background: var(--field); overflow-wrap: anywhere; }
+button.scopeClear { border: 0; background: transparent; padding: 0 6px; line-height: 1; font-size: 16px; }
+@media print { .domainMap, .mapIntro, .scopeChip { display: none; } }
+
+/* Print linearises the shell: the fixed, clipped, absolutely placed layout becomes one flowing
+   page of main — the printhead names the query, the sources and the range, and every result
+   follows it. The panels and the controls are screen furniture and do not print. `!important`
+   because the shell's positions are inline styles. */
+@media print {
+  .shellRoot, .shellMain { position: static !important; inset: auto !important; overflow: visible !important;
+    width: auto !important; height: auto !important; }
+  .shellPanel, .shellStrip, .shellCluster { display: none !important; }
+  .mainBody { max-width: none; padding: 0; }
+  .emptyState { display: none; }
+}
+
+/* The right panel's seats (onebrowser). Tokens only, so the contrast audit covers every colour. */
+.seats { display: flex; flex-direction: column; gap: 10px; }
+.seatAsk { display: flex; flex-direction: column; gap: 8px; }
+.seatTicks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.seatTicks input[type="checkbox"] { width: auto; }
+.seatLevel { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.seatLevel select { padding: 2px 6px; font-size: 13px; }
+.seatModel { display: block; margin: 2px 0 6px 22px; max-width: calc(100% - 22px); padding: 2px 6px; font-size: 13px; }
+.seatBlock { border-top: 1px solid var(--line); padding-top: 10px; }
+.legacyDuo { margin-top: 16px; border-top: 1px dashed var(--line); padding-top: 10px; }
+/* A site's answer: a model's text, rendered from tokens, never as HTML (Markdown.tsx). */
+.markdown { font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.markdown p, .markdown ul, .markdown ol { margin: 6px 0; }
+.markdown ul, .markdown ol { padding-left: 18px; }
+.markdown code { font-size: 12px; background: var(--surface); color: var(--fg); border-radius: 3px; padding: 0 3px; }
+.mdCode { white-space: pre-wrap; background: var(--surface); color: var(--fg); padding: 6px 8px; border-radius: 4px; font-size: 12px; }
+.mdCode code { background: none; padding: 0; }
+
+/* ---- domain pages (PLAN, "Domain corpora") ---- */
+.domainPage { max-width: 860px; }
+.domainName { font-size: 1.6em; margin: 0.2em 0 0.3em; overflow-wrap: anywhere; }
+.domainFigures { padding-left: 1.2em; line-height: 1.5; }
+.domainFigures li { margin: 0.25em 0; }
+.domainFigures code, .domainCrawls code { font-size: 0.9em; overflow-wrap: anywhere; }
+.domainActions { margin: 1em 0; display: grid; gap: 6px; justify-items: start; }
+.domainCrawls { margin: 0.5em 0 1em; }
+.domainCrawls table { border-collapse: collapse; font-size: 0.9em; margin-top: 6px; }
+.domainCrawls th, .domainCrawls td { text-align: left; padding: 2px 10px 2px 0; border-bottom: 1px solid var(--line); }
+/* An estimated length (PLAN, "Every hit gets a length"): the source is named, and a link to its
+   evidence when there is one, without the weight of a title link. */
+.meta .time.estimate .estsource { color: inherit; }
+.meta .time.estimate a.estsource { text-decoration: underline dotted; }

@@ -1,0 +1,54 @@
+{
+ "$comment": "Captured 2026-11-25 with User-Agent googlong-lengths/1 (+https://your-project-id.web.app), trimmed to the fields lengthLookup.ts reads. Open Library search.",
+ "url": "https://openlibrary.org/search.json?title=The+Great+Gatsby&limit=5&fields=key%2Ctitle%2Cauthor_name%2Cnumber_of_pages_median%2Cfirst_publish_year&author=Fitzgerald",
+ "response": {
+  "docs": [
+   {
+    "author_name": [
+     "F. Scott Fitzgerald"
+    ],
+    "first_publish_year": 1920,
+    "key": "/works/OL468431W",
+    "number_of_pages_median": 185,
+    "title": "The Great Gatsby"
+   },
+   {
+    "author_name": [
+     "F. Scott Fitzgerald"
+    ],
+    "first_publish_year": 1951,
+    "key": "/works/OL468517W",
+    "number_of_pages_median": 308,
+    "title": "The Great Gatsby / The Last Tycoon"
+   },
+   {
+    "author_name": [
+     "F. Fitzgerald"
+    ],
+    "first_publish_year": 2013,
+    "key": "/works/OL31356497W",
+    "number_of_pages_median": 136,
+    "title": "The great Gatsby"
+   },
+   {
+    "author_name": [
+     "F. Scott Fitzgerald"
+    ],
+    "first_publish_year": 2004,
+    "key": "/works/OL34613639W",
+    "number_of_pages_median": 180,
+    "title": "The Great Gatsby"
+   },
+   {
+    "author_name": [
+     "Celia Turvey",
+     "F. Scott Fitzgerald"
+    ],
+    "first_publish_year": 1993,
+    "key": "/works/OL468429W",
+    "number_of_pages_median": 92,
+    "title": "The Great Gatsby"
+   }
+  ]
+ }
+}

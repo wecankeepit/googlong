@@ -1,0 +1,341 @@
+{
+ "readAt": "2026-11-24",
+ "views": [
+  {
+   "site": "chatgpt.com",
+   "drivable": true,
+   "reason": null,
+   "levels": {
+    "1": "GPT-6 · Instant",
+    "2": "GPT-6 · Medium",
+    "3": "GPT-6 · High",
+    "4": "Default · Extra High · work mode",
+    "5": "Default · Max · work mode"
+   },
+   "models": [
+    {
+     "label": "Default",
+     "names": null,
+     "path": [],
+     "locked": false
+    },
+    {
+     "label": "GPT-6.2 Astra",
+     "names": "GPT-6.2 Astra",
+     "path": [],
+     "locked": false
+    },
+    {
+     "label": "GPT-6.2 Sol",
+     "names": "GPT-6.2 Sol",
+     "path": [],
+     "locked": false
+    },
+    {
+     "label": "GPT-6.1 Sol",
+     "names": "GPT-6.1 Sol",
+     "path": [],
+     "locked": false
+    },
+    {
+     "label": "GPT-6.1 Terra",
+     "names": "GPT-6.1 Terra",
+     "path": [],
+     "locked": false
+    },
+    {
+     "label": "GPT-6 Astra",
+     "names": "GPT-6 Astra",
+     "path": [],
+     "locked": false
+    },
+    {
+     "label": "GPT-6 Sol",
+     "names": "GPT-6 Sol",
+     "path": [],
+     "locked": false
+    },
+    {
+     "label": "GPT-6 Luna",
+     "names": "GPT-6 Luna",
+     "path": [],
+     "locked": false
+    },
+    {
+     "label": "GPT-5.6 Sol",
+     "names": "GPT-5.6 Sol",
+     "path": [],
+     "locked": false
+    },
+    {
+     "label": "GPT-5.6 Terra",
+     "names": "GPT-5.6 Terra",
+     "path": [],
+     "locked": false
+    },
+    {
+     "label": "GPT-5.6 Luna",
+     "names": "GPT-5.6 Luna",
+     "path": [],
+     "locked": false
+    }
+   ],
+   "defaultModel": "GPT-6.2 Astra",
+   "searchTool": "Web search",
+   "readAt": "2026-11-23T22:17:10.420Z",
+   "mode": "work",
+   "judgeModel": "GPT-6",
+   "note": null,
+   "levelSeats": {
+    "1": {
+     "mode": "chat",
+     "modelLabel": "GPT-6",
+     "effort": "Instant",
+     "searchTool": "Web search"
+    },
+    "2": {
+     "mode": "chat",
+     "modelLabel": "GPT-6",
+     "effort": "Medium",
+     "searchTool": "Web search"
+    },
+    "3": {
+     "mode": "chat",
+     "modelLabel": "GPT-6",
+     "effort": "High",
+     "searchTool": "Web search"
+    },
+    "4": {
+     "mode": "work",
+     "modelLabel": "Default",
+     "effort": "Extra High",
+     "searchTool": "Web search"
+    },
+    "5": {
+     "mode": "work",
+     "modelLabel": "Default",
+     "effort": "Max",
+     "searchTool": "Web search"
+    }
+   }
+  },
+  {
+   "site": "gemini.google.com",
+   "drivable": true,
+   "reason": null,
+   "levels": {
+    "1": "Everyday help · Low",
+    "2": "Everyday help · Medium",
+    "3": "Deeper analysis · Medium",
+    "4": "Deeper analysis · High",
+    "5": "Deeper analysis · High"
+   },
+   "models": [
+    {
+     "label": "Everyday help",
+     "names": "4 Hydrogen",
+     "path": [],
+     "locked": false
+    },
+    {
+     "label": "Deeper analysis",
+     "names": "4 Neon",
+     "path": [],
+     "locked": false
+    },
+    {
+     "label": "Code & complex work",
+     "names": "4 Carbon",
+     "path": [],
+     "locked": true
+    }
+   ],
+   "defaultModel": "Everyday help",
+   "searchTool": null,
+   "readAt": "2026-11-23T21:00:37.223Z",
+   "mode": "chat",
+   "judgeModel": null,
+   "note": "asked in Gemini's chat mode: its task mode is a long mode the browser does not drive yet",
+   "levelSeats": {
+    "1": {
+     "mode": "chat",
+     "modelLabel": "Everyday help",
+     "effort": "Low",
+     "searchTool": null
+    },
+    "2": {
+     "mode": "chat",
+     "modelLabel": "Everyday help",
+     "effort": "Medium",
+     "searchTool": null
+    },
+    "3": {
+     "mode": "chat",
+     "modelLabel": "Deeper analysis",
+     "effort": "Medium",
+     "searchTool": null
+    },
+    "4": {
+     "mode": "chat",
+     "modelLabel": "Deeper analysis",
+     "effort": "High",
+     "searchTool": null
+    },
+    "5": {
+     "mode": "chat",
+     "modelLabel": "Deeper analysis",
+     "effort": "High",
+     "searchTool": null
+    }
+   }
+  },
+  {
+   "site": "claude.ai",
+   "drivable": true,
+   "reason": null,
+   "levels": {
+    "1": "Haiku 5.5 · Low",
+    "2": "Sonnet 5.5 · Medium",
+    "3": "Opus 5.5 · Medium",
+    "4": "Opus 5.5 · High",
+    "5": "Fable 5.2 · High"
+   },
+   "models": [
+    {
+     "label": "Fable 5.2",
+     "names": "Fable 5.2",
+     "path": [],
+     "locked": false
+    },
+    {
+     "label": "Opus 5.5",
+     "names": "Opus 5.5",
+     "path": [],
+     "locked": false
+    },
+    {
+     "label": "Sonnet 5.5",
+     "names": "Sonnet 5.5",
+     "path": [],
+     "locked": false
+    },
+    {
+     "label": "Haiku 5.5",
+     "names": "Haiku 5.5",
+     "path": [],
+     "locked": false
+    },
+    {
+     "label": "Fable 5.1",
+     "names": "Fable 5.1",
+     "path": [
+      "More models"
+     ],
+     "locked": false
+    },
+    {
+     "label": "Fable 5",
+     "names": "Fable 5",
+     "path": [
+      "More models"
+     ],
+     "locked": false
+    },
+    {
+     "label": "Opus 5",
+     "names": "Opus 5",
+     "path": [
+      "More models"
+     ],
+     "locked": false
+    },
+    {
+     "label": "Opus 4.8",
+     "names": "Opus 4.8",
+     "path": [
+      "More models"
+     ],
+     "locked": false
+    },
+    {
+     "label": "Opus 4.7",
+     "names": "Opus 4.7",
+     "path": [
+      "More models"
+     ],
+     "locked": false
+    },
+    {
+     "label": "Opus 4.6",
+     "names": "Opus 4.6",
+     "path": [
+      "More models"
+     ],
+     "locked": false
+    },
+    {
+     "label": "Opus 3",
+     "names": "Opus 3",
+     "path": [
+      "More models"
+     ],
+     "locked": false
+    },
+    {
+     "label": "Sonnet 5",
+     "names": "Sonnet 5",
+     "path": [
+      "More models"
+     ],
+     "locked": false
+    },
+    {
+     "label": "Sonnet 4.6",
+     "names": "Sonnet 4.6",
+     "path": [
+      "More models"
+     ],
+     "locked": false
+    }
+   ],
+   "defaultModel": "Fable 5.2",
+   "searchTool": null,
+   "readAt": "2026-11-23T22:20:12.853Z",
+   "mode": "chat",
+   "judgeModel": null,
+   "note": null,
+   "levelSeats": {
+    "1": {
+     "mode": "chat",
+     "modelLabel": "Haiku 5.5",
+     "effort": "Low",
+     "searchTool": null
+    },
+    "2": {
+     "mode": "chat",
+     "modelLabel": "Sonnet 5.5",
+     "effort": "Medium",
+     "searchTool": null
+    },
+    "3": {
+     "mode": "chat",
+     "modelLabel": "Opus 5.5",
+     "effort": "Medium",
+     "searchTool": null
+    },
+    "4": {
+     "mode": "chat",
+     "modelLabel": "Opus 5.5",
+     "effort": "High",
+     "searchTool": null
+    },
+    "5": {
+     "mode": "chat",
+     "modelLabel": "Fable 5.2",
+     "effort": "High",
+     "searchTool": null
+    }
+   }
+  }
+ ]
+}
