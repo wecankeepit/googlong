@@ -28,7 +28,7 @@ paulgraham.com found by title, with their real reading times, and a map of that 
 The page is a middle part (.shellMain: the list of results, each a .result with its .title and .meta) with four panels around it that open, close \
 and can be dragged: left (.shellPanelL: what this is, or past searches), top (.shellPanelT: the search row, .searchbar, and the slider for \
 lengths, .rangerow), right (.shellPanelR: what several AIs found) and bottom (.shellPanelB: the map, .domainMap).`,
-        look: "The colors are custom properties on :root, and on :root.dark in the dark theme: --bg, --fg, --muted (soft text), --line (borders), --surface, --field, --accent and --accent-fg. The name googlong is in .wordmark.",
+        look: "The colors are custom properties on :root, and on :root.dark in the dark theme: --bg, --fg, --muted (soft text), --line (borders), --surface, --field, --accent and --accent-fg. While dark is the look showing, <html> has the class dark and a value on :root alone has no effect: whatever color was asked for goes on :root.dark, a light one too, together with --fg, --muted, --line, --surface and --field that can be read with it. The name googlong is in .wordmark.",
         source: { repo: "wecankeepit/googlong", files: /^(README\.md$|web\/(src|index\.html)|functions\/src\/|functions-corpus\/src\/|functions-wikiware\/(index|wikiware\.settings)\.js$)/ },
     },
 };
