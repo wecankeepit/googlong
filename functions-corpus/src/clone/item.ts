@@ -32,7 +32,13 @@ export async function fetchItemText(x: Pick<ItemText, "item" | "text">, get: Get
   if (res.status !== 200) return { failed: `archive.org: status ${res.status}` };
   const n = Number(res.headers.get("content-length") ?? "0");
   if (n > ITEM_MAX_BYTES) return { failed: `the item's text file is over ${ITEM_MAX_BYTES / 1024 / 1024} MiB` };
-  const b = Buffer.from(await res.arrayBuffer());
+  let b: Buffer;
+  try {
+    b = Buffer.from(await res.arrayBuffer());
+  } catch (e) {
+    // Broke off part-way, or past the time limit: asked again in a later pass.
+    return { refused: `archive.org: the answer broke off (${(e instanceof Error ? e.message : String(e)).slice(0, 60)})` };
+  }
   if (b.length > ITEM_MAX_BYTES) return { failed: `the item's text file is over ${ITEM_MAX_BYTES / 1024 / 1024} MiB` };
   return { text: b.toString("utf8") };
 }

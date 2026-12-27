@@ -4238,7 +4238,7 @@ export const domainList = onCall<{ domain: string; action?: "start" | "cancel" |
       throw new HttpsError("unavailable", `Common Crawl's crawl list could not be read: ${e instanceof Error ? e.message : String(e)}`);
     });
     const cap = typeof request.data?.cap === "number" ? request.data.cap : undefined;
-    // "resume": rerun only the stages of the current listing that did not complete (Wayback, sitemaps).
+    // "resume": rerun only the stages of the current listing that did not complete (crawls cut short, Wayback, sitemaps).
     const r = await startList(domain, { cap, by: request.auth?.uid ?? "unknown", newestCrawls: crawls, resume });
     if ("refused" in r) return { ok: false, refused: r.refused };
     return { ok: true, ...r };

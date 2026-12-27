@@ -71,6 +71,8 @@ export const MAX_RECORD_BYTES = 5 * 1024 * 1024;
 export const MIN_WORDS = 20;
 
 const CC_DATA = "https://data.commoncrawl.org/";
+// Exported apart from its declaration, which the Archive worker's build carries word for word.
+export { CC_DATA };
 const bucket = () => getStorage().bucket(CORPUS_BUCKET);
 const store = () => gcsStore(CORPUS_BUCKET);
 const runDir = (domain: string, runId: string) => `runs/${domain}/${runId}`;
@@ -815,8 +817,13 @@ function indexOfCi(s: string, needle: string, from: number): number {
 export async function fetchPage(e: PlanEntry): Promise<{ doc: BatchDoc } | { reason: string }> {
   let rec: WarcRecord;
   try {
-    const res = await archiveGet(`${CC_DATA}${e.file}`, { range: [e.offset, e.offset + e.length - 1], timeoutMs: 45_000 });
-    rec = parseWarc(Buffer.from(await res.arrayBuffer()));
+    const read = async () => Buffer.from(await (await archiveGet(`${CC_DATA}${e.file}`, { range: [e.offset, e.offset + e.length - 1], timeoutMs: 45_000 })).arrayBuffer());
+    // A connection that breaks off is asked once more; an answer with a status is final here (archiveGet retried its 503s).
+    const body = await read().catch((err) => {
+      if (err instanceof ArchiveError && err.status !== null) throw err;
+      return read();
+    });
+    rec = parseWarc(body);
   } catch (err) {
     if (err instanceof ArchiveError && err.status === 403) throw err; // the CDN refused this client: stop the batch
     return { reason: err instanceof Error ? err.message : String(err) };

@@ -272,8 +272,15 @@ export async function fetchCc(item: CcItem, get = archiveGet, aws: { role: strin
     await res.arrayBuffer().catch(() => null);
     return { failed: `data.commoncrawl.org answered ${res.status}` };
   }
+  let body: Buffer;
   try {
-    return { rec: parseWarc(Buffer.from(await res.arrayBuffer())) };
+    body = Buffer.from(await res.arrayBuffer());
+  } catch (e) {
+    // The connection broke off part-way: asked again in a later pass, not a broken record.
+    return { refused: `data.commoncrawl.org: the answer broke off (${(e instanceof Error ? e.message : String(e)).slice(0, 60)})` };
+  }
+  try {
+    return { rec: parseWarc(body) };
   } catch (e) {
     return { failed: `a broken record: ${(e instanceof Error ? e.message : String(e)).slice(0, 80)}` };
   }

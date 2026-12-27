@@ -283,6 +283,8 @@ await t("an item's text: the cloud's answers by status; the document labelled it
   assert.ok("refused" in (await fetchItemText(x, get(429))));
   assert.ok("refused" in (await fetchItemText(x, get(503))));
   assert.match((await fetchItemText(x, get("throw"))).refused, /no answer in 60 s/);
+  const drop = async () => ({ status: 200, headers: { get: () => null }, arrayBuffer: async () => { throw new TypeError("terminated"); } });
+  assert.match((await fetchItemText(x, drop)).refused, /broke off \(terminated\)/, "a body that breaks off is asked again, not thrown");
   assert.match((await fetchItemText(x, get(403))).failed, /not openly downloadable/);
   assert.match((await fetchItemText(x, get(404))).failed, /status 404/);
   assert.match((await fetchItemText(x, get(200, "x", { "content-length": String(30 * 1024 * 1024) }))).failed, /over 20 MiB/);

@@ -128,6 +128,10 @@ t("a Common Crawl crawl that could not be read is named; none skipped says nothi
 t("resume is offered for a failed or rate-limited Wayback stage, or a sitemap stage failed or never run", () => {
   const archive = (wayback, sitemap) => ({ urls: 1, listedAt: "2026-11-18", ...(wayback ? { wayback: { state: wayback } } : {}), ...(sitemap ? { sitemap: { state: sitemap } } : {}) });
   assert.equal(canResume(archive("complete", "complete")), false);
+  const cut = (...skipped) => ({ ...archive("complete", "complete"), commonCrawl: { skipped } });
+  assert.equal(canResume(cut({ crawl: "C", reason: "terminated (after 5 of 20 index blocks)" })), true, "a crawl cut short, on a listing from before its place was kept");
+  assert.equal(canResume(cut({ crawl: "C", reason: "x", transient: true, from: 5 })), true);
+  assert.equal(canResume(cut({ crawl: "C", reason: "its index gives no status or mime type for any of the domain's 8 lines, so none could be listed" })), false, "a crawl that cannot be used is not read again");
   assert.equal(canResume(archive("failed", "complete")), true);
   assert.equal(canResume(archive("rate-limited", "complete")), true);
   assert.equal(canResume(archive("refused", "complete")), false, "a refusal is final");

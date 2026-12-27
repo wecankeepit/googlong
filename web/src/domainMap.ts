@@ -77,7 +77,7 @@ export interface ArchiveField {
   bySource?: BySource;
   crawls?: string[];
   /** The crawls Common Crawl named, how many were read, and those skipped as unreadable (absent before 2026-11-24). */
-  commonCrawl?: { crawls?: number; read?: number; skipped?: { crawl: string; reason: string }[]; cut?: string[]; note?: string | null };
+  commonCrawl?: { crawls?: number; read?: number; skipped?: { crawl: string; reason: string; transient?: true; from?: number }[]; cut?: string[]; note?: string | null };
   variants?: number;
   /** Pages with a Wayback capture time the cloner can replay; absent on a listing made before 2026-11-24. */
   waybackReplay?: number;
@@ -265,13 +265,15 @@ export function sourceNotes(archive: ArchiveField | null | undefined): string[] 
 
 /**
  * Whether "resume the listing" is offered: a Wayback stage that failed or was rate-limited, or a
- * sitemap stage that failed or never ran. A refusal is final, and a cap is a choice; neither resumes.
+ * sitemap stage that failed or never ran, or a crawl of Common Crawl's cut short part-way (`transient`,
+ * or by its reason on a listing from before 2026-12-27). A refusal is final, and a cap is a choice; neither resumes.
  * A held listing always does: the resume carries it on.
  */
 export function canResume(archive: ArchiveField | null | undefined, listing?: ListingField | null): boolean {
   if (listing?.state === "held") return true;
   if (!archive || listing?.state === LISTING_RUNNING) return false;
   const wb = archive.wayback?.state;
+  if (archive.commonCrawl?.skipped?.some((k) => k.transient || /terminated|other side closed|fetch failed|timed out|ECONNRESET|answered 5\d\d/.test(k.reason))) return true;
   return wb === "failed" || wb === "rate-limited" || !archive.sitemap || archive.sitemap.state === "failed";
 }
 
@@ -290,7 +292,7 @@ export function listingLine(listing: ListingField | null | undefined): string | 
   switch (listing.state) {
     case "running": {
       const stage = listing.stage ? STAGE_WORDS[listing.stage] ?? listing.stage : null;
-      const resumed = listing.resumed && listing.resumed.length ? ` (resuming ${listing.resumed.join(" and ")} only)` : "";
+      const resumed = listing.resumed && listing.resumed.length ? ` (resuming ${listing.resumed.map((r) => (r === "cc" ? "Common Crawl's unread parts" : r)).join(" and ")} only)` : "";
       // `listed` counts index rows read (every capture of every file, since the walkers stopped de-duplicating); files are counted at the merge.
       return `Listing this domain's files${resumed}${stage ? `: ${stage}` : ""} — ${n(listing.listed)} index rows read so far.`;
     }

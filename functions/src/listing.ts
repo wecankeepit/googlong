@@ -31,14 +31,15 @@
  * The sources are merged on `pageIdentity`, query variants of a listed page folded into it
  * (`mergeSources`), and written whole to `corpora/{domain}/archive/{runId}/`; only then does the record
  * point at it. A failed or cancelled listing never replaces a good one. A listing whose Wayback or
- * sitemap stage did not complete can be resumed for those stages alone (`action: "resume"`).
+ * sitemap stage did not complete, or one with crawls cut short part-way through their index, can be
+ * resumed for those alone (`action: "resume"`).
  */
 import { randomUUID } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { db } from "./common.js";
-import { ArchiveError, archiveGet, ARCHIVE_PACE, withCcLease, type LeaseDb } from "./domains.js";
+import { ArchiveError, archiveGet, ARCHIVE_PACE, withCcLease, type ClusterBlock, type LeaseDb } from "./domains.js";
 import { getFunctions } from "firebase-admin/functions";
-import { CORPUS_BUCKET, BATCH_MS, LEASE_MS, enqueue, heartbeat, walkListing, type ListSource, type PlanEntry, type PlanSink, type SkippedCrawl } from "./clone.js";
+import { CC_DATA, CORPUS_BUCKET, BATCH_MS, LEASE_MS, ccSource, enqueue, heartbeat, walkListing, type ListSource, type PlanEntry, type PlanSink, type SkippedCrawl } from "./clone.js";
 import { bareIdentity, canonicalUrl, pageIdentity, redactUrl } from "./pageIdentity.js";
 import { contentClass, mimeBase } from "./contentClass.js";
 import { gcsStore, readJson, readJsonl, removePrefix, writeJsonl, type ObjectStore } from "./objectStore.js";
@@ -190,17 +191,89 @@ export class RowSink implements PlanSink {
   }
 }
 
+/** Codes of a connection that broke or stalled, on the error or on its `cause`; and gunzip's for bytes that end early. */
+const BROKEN_CODES = new Set(["ECONNRESET", "EPIPE", "ETIMEDOUT", "UND_ERR_SOCKET", "UND_ERR_CLOSED", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_ABORTED", "UND_ERR_RES_CONTENT_LENGTH_MISMATCH", "Z_BUF_ERROR"]);
+
+/**
+ * Whether a read failed because its connection broke off or stalled, which may pass. `archiveGet` says
+ * so itself up to the response's headers; past them the body is read outside it, and Node's own error
+ * comes: "terminated", with "other side closed" or ECONNRESET on its `cause`. Not an `ArchiveError`,
+ * so the walk took it for a broken index and gave the rest of the crawl up: 63 of fda.gov's 130
+ * crawls (PLAN, "Why the files were missed", 2026-12-27).
+ */
+export function brokeOff(e: unknown): boolean {
+  let x: unknown = e;
+  for (let depth = 0; depth < 5 && x !== null && typeof x === "object"; depth++) {
+    if (x instanceof ArchiveError) return x.status === null;
+    const { code, name, message, cause } = x as { code?: unknown; name?: unknown; message?: unknown; cause?: unknown };
+    if (typeof code === "string" && BROKEN_CODES.has(code)) return true;
+    if (name === "AbortError" || name === "TimeoutError") return true;
+    if (typeof message === "string" && /^terminated$|^fetch failed$|other side closed|socket hang up/i.test(message)) return true;
+    x = cause;
+  }
+  return false;
+}
+
+/** The waits before a broken read's second and third try, and the time after which it is not tried again. */
+export const CC_AGAIN_MS = [2_000, 8_000];
+export const CC_AGAIN_WITHIN_MS = 90_000;
+/** One index block's whole read, its body included (`archiveGet`'s own timer stops at the headers). */
+const CC_BLOCK_MS = 60_000;
+
+/** An index block, whole or not at all: a body that ends early is a broken read, never a shorter block. */
+async function readIndexBlock(crawl: string, b: ClusterBlock): Promise<string> {
+  const url = `${CC_DATA}cc-index/collections/${crawl}/indexes/${b.file}`;
+  const res = await archiveGet(url, { range: [b.offset, b.offset + b.length - 1], timeoutMs: 30_000, signal: AbortSignal.timeout(CC_BLOCK_MS) });
+  const body = Buffer.from(await res.arrayBuffer());
+  if (body.length < b.length) throw new ArchiveError(`data.commoncrawl.org: the answer broke off (${body.length} of ${b.length} bytes)`, null);
+  return gunzipSync(body).toString("utf8");
+}
+
+/**
+ * The index as the listing reads it: a read whose connection broke off is asked again, `CC_AGAIN_MS`
+ * apart, and if it breaks each time it fails as an `ArchiveError` with no status, which `walkListing`
+ * knows for a failure that may pass: it asks once more (so six tries at most), then records the crawl
+ * as cut short at that block. A block's rows are written only from a block read whole, so none is
+ * counted twice. It stands here and not in clone.ts, whose walk is part of the Archive worker's build.
+ */
+export function steadySource(source: ListSource, pause: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))): ListSource {
+  const again = async <T>(read: () => Promise<T>): Promise<T> => {
+    const t0 = Date.now();
+    for (let n = 0; ; n++) {
+      try {
+        return await read();
+      } catch (e) {
+        if (!brokeOff(e)) throw e;
+        if (n < CC_AGAIN_MS.length && Date.now() - t0 < CC_AGAIN_WITHIN_MS) {
+          await pause(CC_AGAIN_MS[n]);
+          continue;
+        }
+        if (e instanceof ArchiveError) throw e;
+        const cause = (e as { cause?: { code?: unknown; message?: unknown } }).cause;
+        const why = [cause?.code, cause?.message].filter((x) => typeof x === "string").join(", ").slice(0, 80);
+        throw new ArchiveError(`data.commoncrawl.org: the answer broke off (${e instanceof Error ? e.message.slice(0, 80) : String(e)}${why ? `: ${why}` : ""})`, null);
+      }
+    }
+  };
+  return { slice: (crawl, range) => again(() => source.slice(crawl, range)), block: (crawl, b) => again(() => source.block(crawl, b)) };
+}
+const liveIndex: ListSource = { slice: ccSource.slice, block: readIndexBlock };
+
 /**
  * One Common Crawl batch: the walk from a cursor, every capture row it reads written (no seen-set,
  * no re-read of earlier parts). Any 2xx counts (`any2xx`), every file type, and a crawl whose index
  * cannot be read is skipped and returned in `skipped` rather than thrown. `rowsBefore` is the rows
  * the run has read so far; the walk stops at `bound` rows and says so (`capped`).
  */
-export async function ccStep(o: { domain: string; crawls: string[]; cursor: { crawlCursor: number; blockCursor: number }; rowsBefore?: number; bound: number; budgetMs: number; source?: ListSource }) {
+export async function ccStep(o: { domain: string; crawls: string[]; cursor: { crawlCursor: number; blockCursor: number }; rowsBefore?: number; bound: number; budgetMs: number; source?: ListSource; pause?: (ms: number) => Promise<void> }) {
   const sink = new RowSink(o.rowsBefore ?? 0);
   // Every file type and any size (PLAN, "Step 2a"); the cloner's own walk stays HTML and under 5 MB.
-  const w = await walkListing({ domain: o.domain, crawls: o.crawls, cursor: o.cursor, plan: sink, cap: o.bound, budgetMs: o.budgetMs, source: o.source, opts: { any2xx: true, anyType: true }, skipUnreadable: true });
-  return { ...w, rows: sink.fresh, read: sink.size };
+  const w = await walkListing({ domain: o.domain, crawls: o.crawls, cursor: o.cursor, plan: sink, cap: o.bound, budgetMs: o.budgetMs, source: steadySource(o.source ?? liveIndex, o.pause), opts: { any2xx: true, anyType: true }, skipUnreadable: true });
+  // A crawl an earlier batch had begun, whose list of blocks could not be read this time: the walk says
+  // "from the start", but the blocks before this batch's cursor are written already.
+  const begun = o.crawls[o.cursor.crawlCursor];
+  const skipped = w.skipped.map((k) => (k.transient && k.crawl === begun && (k.from ?? 0) < o.cursor.blockCursor ? { ...k, from: o.cursor.blockCursor } : k));
+  return { ...w, skipped, rows: sink.fresh, read: sink.size };
 }
 
 /**
@@ -217,6 +290,13 @@ export interface CcRetry {
   reason: string;
 }
 
+/** A resume's walk of the crawls a published listing cut short, each from its own block. */
+export const ccResume = (skipped: SkippedCrawl[]): CcRetry[] =>
+  skipped.flatMap((k) => {
+    const from = cutShortAt(k);
+    return from === null ? [] : [{ crawl: k.crawl, from, reason: k.reason }];
+  });
+
 /** At the end of the Common Crawl walk: the crawls skipped for a passing reason (walked once more), and the rest (kept as skipped). */
 export function retryPlan(skipped: SkippedCrawl[]): { retry: CcRetry[]; keep: SkippedCrawl[] } {
   return {
@@ -226,26 +306,42 @@ export function retryPlan(skipped: SkippedCrawl[]): { retry: CcRetry[]; keep: Sk
 }
 
 /**
+ * The index block a crawl was cut short at, when a later walk can carry on from there; null for a
+ * crawl that cannot be used. A listing from before 2026-12-27 has the place in its reason only
+ * ("terminated (after 5 of 20 index blocks)"): the last one named, since a second walk went further.
+ */
+export function cutShortAt(k: SkippedCrawl): number | null {
+  if (k.transient) return k.from ?? 0;
+  if (!/terminated|other side closed|fetch failed|timed out|ECONNRESET|answered 5\d\d/.test(k.reason)) return null;
+  const last = [...k.reason.matchAll(/\(after (\d+) of \d+ index blocks\)/g)].at(-1);
+  return last ? Number(last[1]) : 0;
+}
+
+/**
  * One batch of the second walk: each crawl to retry from the block it failed at, so the blocks read
  * before the failure are not read again (a block's rows are written only once the whole block has
  * been read, so the failed block was never half written). A crawl read to its end is `recovered`; one
- * that fails again is `failed`, named with both reasons and not read a third time; one the budget or
- * the row bound stopped stays in `retry` with its new `from`.
+ * that fails again is `failed`, named with both reasons, not read a third time by this run, and kept
+ * with the block it stopped at (`from`) for a later resume; one the budget or the row bound stopped
+ * stays in `retry` with its new `from`.
  */
-export async function ccRetryStep(o: { domain: string; retry: CcRetry[]; rowsBefore: number; bound: number; budgetMs: number; source?: ListSource }): Promise<{ rows: CcRow[]; read: number; retry: CcRetry[]; recovered: string[]; failed: SkippedCrawl[]; capped: boolean }> {
+export async function ccRetryStep(o: { domain: string; retry: CcRetry[]; rowsBefore: number; bound: number; budgetMs: number; source?: ListSource; pause?: (ms: number) => Promise<void> }): Promise<{ rows: CcRow[]; read: number; retry: CcRetry[]; recovered: string[]; failed: SkippedCrawl[]; capped: boolean }> {
   const t0 = Date.now();
   const sink = new RowSink(o.rowsBefore);
   const left = [...o.retry];
+  const source = steadySource(o.source ?? liveIndex, o.pause);
   const recovered: string[] = [];
   const failed: SkippedCrawl[] = [];
   while (left.length && Date.now() - t0 < o.budgetMs && sink.size < o.bound) {
     const r = left[0];
     const w = await walkListing({
       domain: o.domain, crawls: [r.crawl], cursor: { crawlCursor: 0, blockCursor: r.from }, plan: sink, cap: o.bound,
-      budgetMs: o.budgetMs - (Date.now() - t0), source: o.source, opts: { any2xx: true, anyType: true }, skipUnreadable: true,
+      budgetMs: o.budgetMs - (Date.now() - t0), source, opts: { any2xx: true, anyType: true }, skipUnreadable: true,
     });
     left.shift();
-    if (w.skipped.length) failed.push({ crawl: r.crawl, reason: `${r.reason}; read again after a wait, it failed again: ${w.skipped[0].reason}`.slice(0, 400) });
+    const k = w.skipped[0];
+    // Its list of blocks unread, the walk says "from the start": the blocks before `r.from` are written already.
+    if (k) failed.push({ crawl: r.crawl, reason: `${r.reason}; read again after a wait, it failed again: ${k.reason}`.slice(0, 400), ...(k.transient ? { transient: true as const, from: Math.max(r.from, k.from ?? 0) } : {}) });
     else if (w.walked) recovered.push(r.crawl);
     else left.unshift({ ...r, from: w.cursor.blockCursor });
   }
@@ -1671,6 +1767,9 @@ export type ListState = "running" | "done" | "failed" | "cancelled" | "held";
  */
 type Phase = "seed" | "cc" | "wayback" | "sitemap" | "finishing" | "merging";
 
+/** What a resume reruns: "cc" is the crawls cut short, each from the block it stopped at, never a new walk. */
+export type Rerun = "cc" | "wayback" | "sitemap";
+
 /** `domains/{domain}.listing`, as agreed, plus the run's id, cap, stage and each later stage's progress. */
 export interface ListingField {
   state: ListState;
@@ -1690,7 +1789,7 @@ export interface ListingField {
   capped: boolean;
   stage: Exclude<Phase, "merging"> | "done";
   /** Null for a full listing; the stages a resume reruns. */
-  resumed: ("wayback" | "sitemap")[] | null;
+  resumed: Rerun[] | null;
   wayback: { state: WaybackState; rows: number; kept: number; errors: number };
   sitemap: { state: StageState; files: number; urls: number };
   /** When the listing was held back (state "held"): why, and that a resume carries on with it; else null. */
@@ -1730,7 +1829,7 @@ export interface ListRun {
   smParts: number;
   /** A resume: the listing whose other stages' rows are carried, and the stages rerun. */
   seedFrom?: string;
-  rerun?: ("wayback" | "sitemap")[];
+  rerun?: Rerun[];
   cancel: boolean;
   leaseId: string | null;
   leaseUntil: number;
@@ -1836,9 +1935,10 @@ export function nextPhase(r: Pick<ListRun, "wb" | "sm">, from: Phase): Phase {
   return "finishing";
 }
 
-/** Which stages of a whole listing a resume would rerun: those that did not complete. */
-export function stagesToResume(a: Pick<ArchiveMeta, "wayback"> & { sitemap?: SitemapSummary | null }): ("wayback" | "sitemap")[] {
-  const out: ("wayback" | "sitemap")[] = [];
+/** Which stages of a whole listing a resume would rerun: those that did not complete, and Common Crawl's crawls cut short. */
+export function stagesToResume(a: Pick<ArchiveMeta, "wayback"> & { sitemap?: SitemapSummary | null; commonCrawl?: Pick<CommonCrawlSummary, "skipped"> | null }): Rerun[] {
+  const out: Rerun[] = [];
+  if ((a.commonCrawl?.skipped ?? []).some((k) => cutShortAt(k) !== null)) out.push("cc");
   if (RESUMABLE.has(a.wayback.state)) out.push("wayback");
   if (!a.sitemap || RESUMABLE.has(a.sitemap.state)) out.push("sitemap");
   return out;
@@ -1846,8 +1946,9 @@ export function stagesToResume(a: Pick<ArchiveMeta, "wayback"> & { sitemap?: Sit
 
 /**
  * Start a listing, return the one running, or (`resume: true`) rerun only the stages of the current
- * listing that did not complete — the Wayback stage from its saved resumeKey, the sitemap stage from
- * the start — carrying every other stage's rows, with no new Common Crawl walk. `cap` is the most
+ * listing that did not complete — the crawls cut short from the block each stopped at, the Wayback
+ * stage from its saved resumeKey, the sitemap stage from the start — carrying every other stage's
+ * rows, with no new Common Crawl walk. `cap` is the most
  * distinct files the merge publishes (`LIST_CAP_DEFAULT`).
  */
 export async function startList(
@@ -1891,11 +1992,13 @@ export async function startList(
       if (!a) return { refused: "there is no whole listing to resume; start one" };
       const rerun = stagesToResume(a);
       if (!rerun.length) return { refused: "every stage of the current listing completed; start a new listing to refresh it" };
-      // No new walk: the crawls the listing read, and those it skipped, are carried as they were.
+      // No new walk: the crawls the listing read, and those it skipped, are carried as they were; those cut short are read on.
       const skipped = a.commonCrawl?.skipped ?? [];
       const crawls = [...new Set([...a.crawls, ...skipped.map((x) => x.crawl)])].sort().reverse();
       run = {
         ...base, cap: a.cap ?? cap, phase: "seed", crawls, crawlCursor: crawls.length, ccSkipped: skipped, ccCapped: false, ccListed: a.bySource?.inCc ?? 0,
+        ...(a.commonCrawl?.cut?.length ? { ccCut: a.commonCrawl.cut } : {}),
+        ...(rerun.includes("cc") ? { ccRetry: ccResume(skipped), ccRetried: true } : {}),
         seedFrom: a.runId, rerun,
         wb: rerun.includes("wayback")
           ? { ...freshWayback(), resume: a.wayback.resume, requests: a.wayback.requests, rows: a.wayback.rows }
@@ -2017,7 +2120,7 @@ async function listBatch(domain: string, runId: string, run: ListRun, leaseId: s
       }
       // A rerun of a split Wayback stage walks its failed shards again, and a stage stopped mid-shard carries on from that shard.
       const wb = run.rerun?.includes("wayback") ? await restoreWayback(st, domain, run.seedFrom ?? "", { ...run.wb, kept: counts.wbRows }) : run.wb;
-      const ok = await save(run, leaseId, { ccParts: counts.cc, wbParts: counts.wb, smParts: counts.sm, wb, phase: nextPhase({ ...run, wb }, "cc") });
+      const ok = await save(run, leaseId, { ccParts: counts.cc, wbParts: counts.wb, smParts: counts.sm, wb, phase: run.ccRetry?.length ? "cc" : nextPhase({ ...run, wb }, "cc") });
       return ok ? "continue" : "idle";
     }
     if (run.phase === "cc" && run.ccRetry?.length) {
@@ -2038,7 +2141,8 @@ async function listBatch(domain: string, runId: string, run: ListRun, leaseId: s
       // Recovered crawls leave the skipped list; those that failed again stay, with both reasons.
       const skipped = [...(run.ccSkipped ?? []).filter((k) => !r.recovered.includes(k.crawl) && !r.failed.some((f) => f.crawl === k.crawl)), ...r.failed];
       const doneRetry = r.retry.length === 0 || r.capped;
-      const wb = doneRetry ? await seedWayback(st, domain, dir) : null;
+      // A resume's Wayback stage was set when its rows were carried; only a full listing's begins here.
+      const wb = !doneRetry ? null : run.seedFrom ? { ck: run.wb, parts: run.wbParts } : await seedWayback(st, domain, dir);
       const after = wb ? { ...run, wb: wb.ck } : run;
       const ok = await save(run, leaseId, {
         ccParts: run.ccParts + (r.rows.length ? 1 : 0), ccListed: r.read, ccSkipped: skipped, ccRetry: r.retry,

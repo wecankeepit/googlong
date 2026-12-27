@@ -221,6 +221,12 @@ await t("a record is read from the collection's own bucket, whole or not at all,
   assert.equal(got.rec.warc["warc-target-uri"], "http://www.e.gov/a/WB.pdf");
   assert.match((await fetchCc(item, never, aws, async () => ({ body: Buffer.from("not gzip") }))).failed, /^a broken record/);
   assert.deepEqual(await fetchCc(item, never, aws, async () => ({ refused: "x" })), { refused: "x" });
+  // Common Crawl's own record, read without the reader: a connection that breaks off is asked again later; a record that is not one is final.
+  const cc = { ...item, file: "crawl-data/CC-MAIN-2024-10/segments/1/warc/a.warc.gz" };
+  const direct = { role: null, read: never };
+  const drop = async () => ({ status: 206, headers: new Headers(), arrayBuffer: async () => { throw new TypeError("terminated", { cause: { code: "UND_ERR_SOCKET" } }); } });
+  assert.match((await fetchCc(cc, drop, direct)).refused, /broke off \(terminated\)/);
+  assert.match((await fetchCc(cc, async () => new Response("not gzip", { status: 206 }), direct)).failed, /^a broken record/);
   // Control: a Common Crawl record still goes to the reader.
   assert.match((await fetchCc({ ...item, file: "crawl-data/CC-MAIN-2024-10/segments/1/warc/a.warc.gz" }, never, aws, never)).refused, /^the AWS reader: asked/);
 });

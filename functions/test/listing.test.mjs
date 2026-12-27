@@ -15,6 +15,7 @@ import { memStore } from "./memstore.mjs";
 
 import { leaseCases } from "./lease.cases.mjs";
 import { wbJobCases } from "./wbjob.cases.mjs";
+import { hangupCases } from "./hangup.cases.mjs";
 
 let failures = 0;
 async function t(name, fn) {
@@ -214,7 +215,7 @@ await t("must-not: a crawl with no status field is not read again; one that fail
   assert.deepEqual([r.recovered, r.retry, r.rows.length], [[], [], 0]);
   assert.deepEqual(r.failed.map((k) => k.crawl), ["CC-2"]);
   assert.match(r.failed[0].reason, /answered 503.*read again after a wait, it failed again/);
-  assert.equal(r.failed[0].transient, undefined, "failed twice: not read a third time");
+  assert.deepEqual([r.failed[0].transient, r.failed[0].from], [true, 0], "failed twice: its place kept for a resume; this run reads it no third time (ccRetried)");
   assert.equal(fx.reads.length, before, "the 2015 crawl and the broken block were not asked for again");
 });
 
@@ -1028,6 +1029,8 @@ await import("./mergewire.cases.mjs");
 
 await leaseCases(t);
 await wbJobCases(t);
+
+await hangupCases(t);
 
 if (failures > 0) {
   console.error(`\n${failures} failing`);
