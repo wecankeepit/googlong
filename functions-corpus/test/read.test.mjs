@@ -8,7 +8,6 @@ import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { DuckDBInstance } from "@duckdb/node-api";
 import { dirStore } from "../lib/merge/store.js";
 import { objectStoreOf } from "../lib/clone/store.js";
 import { writePart, publishParts, heldTexts } from "../lib/vendor/publish.js";
@@ -17,75 +16,8 @@ import { indexPart } from "../lib/read/build.js";
 import { searchSelection, scanSelection, selectionRows } from "../lib/read/search.js";
 import { docKeys, planOf, SF } from "../lib/read/keys.js";
 import { parseQuery } from "../lib/vendor/query.js";
-import { genDocs, rng, FUNCTION_WORDS, PHRASES } from "../scripts/read-corpus-gen.mjs";
-
-let failures = 0;
-async function t(name, fn) {
-  try {
-    await fn();
-    console.log(`ok   ${name}`);
-  } catch (e) {
-    failures++;
-    console.error(`FAIL ${name}\n     ${e.stack ?? e.message}`);
-  }
-}
-
-const D = "e.gov";
-const doc = (path, text, title = "t", capturedAt = "2025-01-01T00:00:00Z") => ({ url: `https://www.e.gov${path}`, title, text, capturedAt, crawl: "CC-MAIN-2025-05", words: text.split(/\s+/).length, source: "cc" });
-
-// Every rule of the gate, by hand.
-const HAND1 = [
-  doc("/a/boxes", "We packed the boxes and the pages. The university library."),
-  doc("/a/universe", "The universe is large. A box of pages."),
-  doc("/a/phrase", "Food safety rules are strict; xfood safety is not a word."),
-  doc("/a/sep", "food, safety apart: not a phrase here"),
-  doc("/a/gpt", "The GPT-4 model and covid-19 data."),
-  doc("/a/gpt4o", "The GPT-4o model is another."),
-  doc("/a/cafe", "Un café à Zürich, naïve résumé."),
-  doc("/b/zh", "我们研究记忆的形成和学习的过程。"),
-  doc("/b/ja", "ひらがなとカタカナの記憶について"),
-  doc("/b/th", "ภาษาไทยเป็นภาษาที่สวยงาม"),
-  doc("/b/old", "This page will be replaced by a newer capture about rockets."),
-  doc("/b/dup", "The same text twice."),
-  doc("/b/dup2", "The same text twice."),
-  // Layout 3: one text, stored once; this address's title is its own (the segment has the line's).
-  doc("/b/dup3", "The same text twice.", "zebra stripes"),
-];
-const HAND2 = [
-  doc("/b/old", "The newer capture is about submarines, not the earlier subject.", "t", "2025-06-01T00:00:00Z"),
-  doc("/c/new", "A new section on food safety and machine learning, with GPT-4 notes."),
-  doc("/c/boxing", "Boxing and boxed lunches; the box."),
-  // A text part 1 stores: this row points there, with its own URL and title.
-  doc("/c/lent", "The same text twice.", "okapi"),
-];
-const QUERIES = [
-  "boxes", "box", "pages", "universe", "university", "\"food safety\"", "\"ood safe\"", "\"safety rules\"", "food safety", "gpt-4", "covid-19", "gpt-4o",
-  "cafe", "zurich", "naive resume", "记忆", "记", "学习 过程", "記憶", "ภาษาไทย", "rockets", "submarines", "box -boxes", "box OR rockets", "\"food safety\" -xfood",
-  "pages -\"box of\"", "same text", "zebra", "okapi", "lent", "dup2", "zebra -okapi", "same -zebra", "twice -lent", "\"same text\" okapi", "nothing-like-this", "site:e.gov box", "site:other.gov box", "-box", "\"s\"", "\"model\"", "e.gov", "www", "https",
-];
-
-const db = await DuckDBInstance.create(":memory:");
-const c = await db.connect();
-
-async function corpus(parts) {
-  const root = mkdtempSync(join(tmpdir(), "read-"));
-  const st = objectStoreOf(dirStore(root));
-  const versions = [];
-  let prev = null;
-  for (const [k, docs] of parts.entries()) {
-    await writePart(st, { domain: D, part: `p${k}`, docs, shardBytes: 4_000, held: await heldTexts(st, D, prev, docs.map((d) => docId(d.text))) });
-    prev = (await publishParts(st, { domain: D, previous: prev, part: `p${k}`, capped: false, scope: [], chunkRows: 7 })).version;
-    versions.push(prev);
-  }
-  return { root, st, versions, indexDir: (p) => join(root, `corpora/${D}/index/${p}`) };
-}
-
-const same = async (f, version, query, selection = {}, at = "") => {
-  const got = await searchSelection({ c, reader: f.st, indexDir: f.indexDir, domain: D, version, selection, query });
-  const want = await scanSelection({ reader: f.st, domain: D, version, selection, query });
-  assert.deepEqual(got.rows.map((r) => r.url), want.rows.map((r) => r.url), `${at} v${version} ${JSON.stringify(selection)} [${query}]`);
-  return got;
-};
+import { genDocs, FUNCTION_WORDS } from "../scripts/read-corpus-gen.mjs";
+import { c, corpus, D, doc, done, HAND1, HAND2, QUERIES, same, t } from "./read.shared.mjs";
 
 await t("the index is built a part at a time; the first part's segment is untouched by the second; every version answers as the scan does", async () => {
   const f = await corpus([HAND1, HAND2]);
@@ -136,35 +68,6 @@ await t("exactness by hand: light stems only, no Porter; a phrase is a substring
   assert.ok(docKeys({ text: "记忆" }).has(`${SF}记忆`));
 });
 
-await t("random corpora: hundreds of documents over two parts, a thousand generated queries, every answer equal to the scan", async () => {
-  const vocab = [...FUNCTION_WORDS, ...Array.from({ length: 3_000 }, (_, i) => `w${i.toString(36)}`), "boxes", "box", "pages"];
-  const docs = [...genDocs({ n: 400, seed: 11, vocab, meanWords: 120, sigma: 0.8, cjk: 0.05, sections: 12 })].map((d) => ({ ...d, crawl: "CC-MAIN-2025-05", source: "cc" }));
-  // Part 2 re-captures a fifth of part 1's pages with new text, and adds its own.
-  const again = docs.slice(0, 40).map((d, i) => ({ ...d, text: `${d.text} recaptured ${i}`, capturedAt: "2026-01-01T00:00:00Z" }));
-  const f = await corpus([docs.slice(0, 250), [...docs.slice(250), ...again]]);
-  for (const p of ["p0", "p1"]) await indexPart(c, f.st, D, p, f.indexDir(p));
-  const r = rng(5);
-  const words = (d) => d.text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-  const any = () => docs[Math.floor(r() * docs.length)];
-  const qs = [];
-  for (let i = 0; i < 250; i++) {
-    const w = words(any());
-    const a = w[Math.floor(r() * w.length)] ?? "x";
-    const b = w[Math.floor(r() * w.length)] ?? "y";
-    const k = Math.floor(r() * w.length);
-    const phrase = w.slice(k, k + 2 + Math.floor(r() * 2)).join(" ");
-    const cut = phrase.slice(1, -1);
-    qs.push(a, `${a} ${b}`, `"${phrase}"`, `"${cut}"`, `${a} OR ${b} -${vocab[Math.floor(r() * 40)]}`, `"${PHRASES[i % PHRASES.length]}" ${a}`);
-  }
-  const sels = [{}, { prefixes: ["synth.gov/s0/"] }, { prefixes: ["synth.gov/s1/", "synth.gov/s3/t1"] }];
-  let n = 0;
-  for (const q of qs.slice(0, 1_000)) {
-    for (const v of f.versions) await same(f, v, q, sels[n % sels.length], `#${n}`);
-    n++;
-  }
-  assert.ok(n >= 1_000);
-});
-
 await t("the existing agent answers over the index read by range: search, read, a verified quote; the whole answer exact, no cap, no ranking", async () => {
   const { runDomainAgent } = await import("../../functions/lib/domainAgent.js");
   const { lineTerms, linesOf } = await import("../../functions/lib/domainCorpus.js");
@@ -198,123 +101,6 @@ await t("the existing agent answers over the index read by range: search, read, 
   const search = r.steps.find((s) => s.kind === "tool" && s.name === "search");
   assert.match(search.summary, /→ 2 \(segments\)/, "the total is the scan's, exact");
   assert.ok(index.cost.index.bytes > 0 && index.cost.text.bytes > 0);
-});
-
-await t("segments at publish, merged in tiers: each version answers as the scan through its own v{n}.json; every index file is written once and an old version's stay valid", async () => {
-  const { indexVersion, coverOf, sourcesOf, readVersionIndex } = await import("../lib/read/tiers.js");
-  const { indexDomain } = await import("../lib/corpusIndex.js");
-  const TIERS = [2, 4];
-  const vocab = [...FUNCTION_WORDS, ...Array.from({ length: 800 }, (_, i) => `w${i.toString(36)}`), "boxes", "box"];
-  const docs = [...genDocs({ n: 270, seed: 3, vocab, meanWords: 60, sigma: 0.6, cjk: 0.05, sections: 9 })].map((d) => ({ ...d, crawl: "CC-MAIN-2025-05", source: "cc" }));
-  // Nine parts of 30; parts 5 and 8 re-capture earlier pages with new text, and one repeats a text.
-  const runs = Array.from({ length: 9 }, (_, k) => docs.slice(k * 30, (k + 1) * 30));
-  runs[4] = [...runs[4], ...docs.slice(0, 10).map((d, i) => ({ ...d, text: `${d.text} again ${i}`, capturedAt: "2026-01-01T00:00:00Z" }))];
-  runs[7] = [...runs[7], { ...docs[40], url: "https://www.e.gov/s1/t1/elsewhere", title: "okapi" }];
-  const root = mkdtempSync(join(tmpdir(), "tiers-"));
-  const st = objectStoreOf(dirStore(root));
-  const indexDir = (name) => join(root, `corpora/${D}/index/${name}`);
-  const files = () => new Map(readdirSync(join(root, `corpora/${D}/index`), { recursive: true }).filter((f) => /\.(parquet|json)$/.test(f)).map((f) => [f, createHash("sha1").update(readFileSync(join(root, `corpora/${D}/index`, f))).digest("hex")]));
-  const r = rng(9);
-  const qs = [];
-  for (let i = 0; i < 40; i++) {
-    const w = docs[Math.floor(r() * docs.length)].text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-    const a = w[Math.floor(r() * w.length)] ?? "x";
-    const b = w[Math.floor(r() * w.length)] ?? "y";
-    qs.push(i % 4 === 0 ? `${a} -${b}` : i % 4 === 1 ? `${a} OR ${b}` : i % 4 === 2 ? `"${a} ${b}"` : `${a} ${b}`);
-  }
-  qs.push("okapi", "again", "box");
-  let prev = null;
-  const seen = new Map();
-  const answers = new Map();
-  const ask = async (v) => {
-    const out = [];
-    for (const q of qs) {
-      const got = await searchSelection({ c, reader: st, indexDir, domain: D, version: v, selection: {}, query: q });
-      const want = await scanSelection({ reader: st, domain: D, version: v, selection: {}, query: q });
-      assert.deepEqual(got.rows.map((x) => x.url), want.rows.map((x) => x.url), `v${v} [${q}]`);
-      assert.equal(got.fromVersionIndex, true);
-      out.push(got.rows.map((x) => x.url));
-    }
-    return out;
-  };
-  for (const [k, part] of runs.entries()) {
-    await writePart(st, { domain: D, part: `p${k}`, docs: part, shardBytes: 3_000, held: await heldTexts(st, D, prev, part.map((d) => docId(d.text))) });
-    prev = (await publishParts(st, { domain: D, previous: prev, part: `p${k}`, capped: false, scope: [], chunkRows: 9 })).version;
-    const rep = await indexVersion({ c, st, domain: D, version: prev, tmp: mkdtempSync(join(tmpdir(), "tiers-tmp-")), tiers: TIERS });
-    assert.deepEqual(rep.built, [`p${k}`], "the new part's segment, built at its publish");
-    // Groups complete at the 2nd, 4th, 6th, 8th part: a merge then and only then.
-    assert.deepEqual(rep.merged.length, { 1: 1, 3: 2, 5: 1, 7: 2 }[k] ?? 0, `merges at part ${k + 1}`);
-    assert.deepEqual(rep.index.segments, coverOf(runs.slice(0, k + 1).map((_, j) => `p${j}`), TIERS));
-    answers.set(prev, await ask(prev));
-    // Nothing written before is written again.
-    const now = files();
-    for (const [f, h] of seen) assert.equal(now.get(f), h, `${f} rewritten`);
-    for (const [f, h] of now) seen.set(f, h);
-  }
-  const v9 = await readVersionIndex(st, D, prev);
-  assert.deepEqual(v9.segments.map((x) => [x.tier, x.parts.length]), [[2, 4], [2, 4], [0, 1]]);
-  assert.deepEqual(sourcesOf(v9.segments[0], TIERS).map((x) => x.tier), [1, 1], "a tier-2 segment is merged from its tier-1 segments");
-  // Every old version, after every later merge: the same answers, through the segments its file names.
-  for (const [v, a] of answers) assert.deepEqual(await ask(v), a, `v${v} after all publishes`);
-  // Fewer segments read than parts.
-  const g = await searchSelection({ c, reader: st, indexDir, domain: D, version: prev, selection: {}, query: "box" });
-  assert.equal(g.segments, 3);
-  // Asked again: the version's file is returned as it is, nothing built.
-  const again = await indexVersion({ c, st, domain: D, version: prev, tmp: mkdtempSync(join(tmpdir(), "tiers-tmp-")), tiers: TIERS });
-  assert.deepEqual([again.built, again.merged], [[], []]);
-  assert.deepEqual(again.index, v9);
-  // Backfill: a corpus published without indexing gets every version's file from one task, newest first.
-  const root2 = mkdtempSync(join(tmpdir(), "tiers2-"));
-  const st2 = objectStoreOf(dirStore(root2));
-  let p2 = null;
-  for (const [k, part] of runs.slice(0, 5).entries()) {
-    await writePart(st2, { domain: D, part: `p${k}`, docs: part, shardBytes: 3_000 });
-    p2 = (await publishParts(st2, { domain: D, previous: p2, part: `p${k}`, capped: false, scope: [], chunkRows: 9 })).version;
-  }
-  const reps = await indexDomain({ c, st: st2, domain: D, version: p2, tiers: TIERS });
-  assert.deepEqual(reps.map((x) => x.version), [5, 4, 3, 2, 1]);
-  assert.deepEqual(reps[0].built.length, 5, "the newest builds every part's segment; the older reuse them");
-  assert.ok(reps.slice(1).every((x) => x.built.length === 0));
-  for (let v = 1; v <= 5; v++) assert.ok(await readVersionIndex(st2, D, v), `v${v}.json`);
-  // `asIs`: where a top-tier merge is due and not there, its tier-1 segments stand in; the answers are the same, and a later version makes it.
-  const root3 = mkdtempSync(join(tmpdir(), "tiers3-"));
-  const st3 = objectStoreOf(dirStore(root3));
-  const index3 = (v, asIs) => indexVersion({ c, st: st3, domain: D, version: v, tmp: mkdtempSync(join(tmpdir(), "tiers-tmp-")), tiers: TIERS, asIs });
-  let p3 = null;
-  for (const [k, part] of runs.slice(0, 5).entries()) {
-    await writePart(st3, { domain: D, part: `p${k}`, docs: part, shardBytes: 3_000 });
-    p3 = (await publishParts(st3, { domain: D, previous: p3, part: `p${k}`, capped: false, scope: [], chunkRows: 9 })).version;
-  }
-  const held = await index3(4, true);
-  assert.deepEqual(held.index.segments.map((x) => [x.tier, x.parts.length]), [[1, 2], [1, 2]]);
-  assert.deepEqual(held.index.segments, sourcesOf(coverOf(["p0", "p1", "p2", "p3"], TIERS)[0], TIERS));
-  for (const q of qs) {
-    const got = await searchSelection({ c, reader: st3, indexDir: (name) => join(root3, `corpora/${D}/index/${name}`), domain: D, version: 4, selection: {}, query: q });
-    const want = await scanSelection({ reader: st3, domain: D, version: 4, selection: {}, query: q });
-    assert.deepEqual(got.rows.map((x) => x.url), want.rows.map((x) => x.url), `asIs [${q}]`);
-  }
-  const later = await index3(5, false);
-  assert.deepEqual([later.merged.length, later.index.segments.map((x) => x.tier)], [1, [2, 0]], "made by the next version");
-  // A merge sorted in slices of the alphabet writes the same rows in the same order as one sorted at once.
-  const { mergeSegments, mergedName } = await import("../lib/read/tiers.js");
-  const srcs = ["p0", "p1", "p2", "p3"].map((p) => ({ dir: join(root3, `corpora/${D}/index/${p}`), parts: [p] }));
-  const ref = { name: mergedName(1, ["p0", "p1", "p2", "p3"]), tier: 1, parts: ["p0", "p1", "p2", "p3"] };
-  const rowsOf = async (sliceRows) => {
-    const out = mkdtempSync(join(tmpdir(), "slices-"));
-    const info = await mergeSegments(c, srcs, out, ref, sliceRows);
-    assert.deepEqual(readdirSync(out).filter((f) => f.startsWith("slice-")), []);
-    const all = {};
-    for (const f of ["postings", "dict", "rdict", "lines"]) all[f] = (await c.runAndReadAll(`SELECT * FROM read_parquet('${out}/${f}.parquet')`)).getRows().map((x) => x.map(String).join("\u0001"));
-    return { all, n: info.postings };
-  };
-  const once = await rowsOf(1e9);
-  assert.ok(once.n > 1_000);
-  for (const k of [97, 1_000, Math.ceil(once.n / 2)]) assert.deepEqual((await rowsOf(k)).all, once.all, `slices of ${k}`);
-  // The task is asked once a domain a window: a second publish in it is the same task.
-  const { indexTaskId, INDEX_WINDOW_S } = await import("../lib/corpusIndex.js");
-  const w = INDEX_WINDOW_S * 1000;
-  assert.equal(indexTaskId("e.gov", 10 * w + 1), indexTaskId("e.gov", 11 * w - 1));
-  assert.notEqual(indexTaskId("e.gov", 10 * w + 1), indexTaskId("e.gov", 11 * w + 1));
 });
 
 await t("a layout-1 start: its carried text has no segment; its rows are read and decided by the gate, the rest by the segments", async () => {
@@ -417,7 +203,15 @@ await t("the description for outside agents names every object class, the listin
   assert.match(md, /## From a URL prefix to text, in four reads/);
 });
 
-if (failures) {
-  console.error(`\n${failures} failing`);
-  process.exit(1);
-}
+await t("the random queries' files ask all thousand, once each, and every file is run", async () => {
+  const { RANDOM_FILES, RANDOM_QUERIES, shareOf } = await import("./readRandom.cases.mjs");
+  const asked = Array.from({ length: RANDOM_FILES }, (_, i) => shareOf(i + 1)).flatMap(([a, b]) => Array.from({ length: b - a }, (_, i) => a + i));
+  assert.deepEqual(asked, Array.from({ length: RANDOM_QUERIES }, (_, i) => i));
+  const script = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).scripts.test;
+  const files = readdirSync(fileURLToPath(new URL(".", import.meta.url))).filter((f) => /^read\w*\.test\.mjs$/.test(f));
+  assert.equal(files.length, RANDOM_FILES + 2);
+  for (const f of files) assert.ok(script.includes(`node test/${f}`), f);
+  for (let k = 1; k <= RANDOM_FILES; k++) assert.ok(readFileSync(new URL(`readRandom${k}.test.mjs`, import.meta.url), "utf8").includes(`await randomCases(${k});`), `${k}`);
+});
+
+done();

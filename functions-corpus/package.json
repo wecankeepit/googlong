@@ -10,7 +10,7 @@
     "vendor": "node scripts/vendor-archive-client.mjs",
     "clean": "rm -rf lib",
     "build": "npm run vendor && npm run clean && tsc && node scripts/build-version.mjs",
-    "test": "npm run build && node test/vendor.test.mjs && node test/duck.test.mjs && node test/probe.test.mjs && node test/merge.test.mjs && node test/corpusMerge.test.mjs && node test/facetsMap.test.mjs && node test/plan.test.mjs && node test/collections.test.mjs && node test/cubeJoin.test.mjs && node test/read.test.mjs && node test/copies.test.mjs && node test/postings.test.mjs && node test/indexRange.test.mjs && node test/text.test.mjs && node test/tree.test.mjs && node test/treeFeed.test.mjs && node test/app.test.mjs"
+    "test": "npm run build && node test/vendor.test.mjs && node test/duck.test.mjs && node test/probe.test.mjs && node test/merge.test.mjs && node test/corpusMerge.test.mjs && node test/facetsMap.test.mjs && node test/plan.test.mjs && node test/collections.test.mjs && node test/cubeJoin.test.mjs && node test/read.test.mjs && node test/readTiers.test.mjs && node test/readRandom1.test.mjs && node test/readRandom2.test.mjs && node test/readRandom3.test.mjs && node test/readRandom4.test.mjs && node test/readRandom5.test.mjs && node test/readRandom6.test.mjs && node test/copies.test.mjs && node test/postings.test.mjs && node test/indexRange.test.mjs && node test/text.test.mjs && node test/tree.test.mjs && node test/treeFeed.test.mjs && node test/app.test.mjs"
   },
   "dependencies": {
     "@duckdb/node-api": "2.0.1-r.1",

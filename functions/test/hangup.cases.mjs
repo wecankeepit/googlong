@@ -6,6 +6,7 @@ import http from "node:http";
 import { gzipSync } from "node:zlib";
 import { ccStep, ccRetryStep, ccResume, retryPlan, brokeOff, cutShortAt, stagesToResume, commonCrawlSummary, CC_AGAIN_MS } from "../lib/listing.js";
 import { ArchiveError } from "../lib/domains.js";
+import { deadLeaseWait } from "../lib/clone.js";
 
 const row = (path) => `gov,fda)${path} 20261010000000 ${JSON.stringify({ url: `https://www.fda.gov${path}`, status: "200", mime: "text/html", "mime-detected": "text/html", filename: "crawl-data/x.warc.gz", offset: "100", length: "2000", digest: "D" })}`;
 const BLOCKS = [["/a", "/b"], ["/c", "/d"], ["/e", "/f"]].map((ps) => gzipSync(ps.map(row).join("\n")));
@@ -115,12 +116,28 @@ export async function hangupCases(t) {
     assert.equal(at("incorrect header check (after 1 of 2 index blocks)"), null);
     assert.equal(at("data.commoncrawl.org answered 404"), null);
     assert.equal(at("anything", { transient: true, from: 7 }), 7);
+    assert.equal(at("terminated (after 23 of 82 index blocks); read again after a wait, it failed again: its index gives no status or mime type for any of the domain's 144983 lines, so none could be listed"), null, "cut short, then found of no use");
+  });
+
+  await t("a retried task that finds a killed worker's lease waits for its end; a first delivery, or a run that is over, does not", () => {
+    const now = 1_000_000;
+    // fda.gov's resume, 2026-12-27: killed at 06:16:12Z, tried again at 06:16:44Z, its lease good until 06:21:08Z.
+    assert.deepEqual(deadLeaseWait({ leaseUntil: now + 264_000 }, true, 1, now), { waitSeconds: 269 });
+    assert.equal(deadLeaseWait({ leaseUntil: now + 264_000 }, true, 0, now), null, "a second chain ends");
+    assert.equal(deadLeaseWait({ leaseUntil: now + 264_000 }, false, 1, now), null, "the run is over");
+    assert.equal(deadLeaseWait({ leaseUntil: 0 }, true, 1, now), null, "a free lease is taken, not waited for");
+    assert.equal(deadLeaseWait(undefined, false, 1, now), null, "no such run");
+    const INDEX = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
+    assert.ok(INDEX.includes("await runListBatch(domain, runId, req.retryCount) : await runBatch(domain, runId, req.retryCount)"), "the worker passes the retry count to both");
   });
 
   await t("a resume goes from the carried rows to the crawls cut short, and leaves the Wayback stage as it was set", () => {
     const LIST = readFileSync(new URL("../src/listing.ts", import.meta.url), "utf8");
     assert.match(LIST, /phase: run\.ccRetry\?\.length \? "cc" : nextPhase\(\{ \.\.\.run, wb \}, "cc"\)/);
     assert.match(LIST, /rerun\.includes\("cc"\) \? \{ ccRetry: ccResume\(skipped\), ccRetried: true \}/);
+    // A large listing's publish asks for the clone to be joined into its map, after the record points at it.
+    const pub = LIST.slice(LIST.indexOf("const meta = await publishFromIndex(st, run, w.index)"));
+    assert.ok(pub.indexOf("{ archive: meta }") < pub.indexOf("if (ok && meta.urlsFile === false) await enqueueCubeJoin(run.domain, Date.now(), run.runId);"));
     assert.match(LIST, /!doneRetry \? null : run\.seedFrom \? \{ ck: run\.wb, parts: run\.wbParts \} : await seedWayback/);
   });
 }

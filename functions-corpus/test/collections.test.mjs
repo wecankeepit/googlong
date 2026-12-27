@@ -201,6 +201,26 @@ await t("control: a domain with nothing collected is planned as before", async (
   assert.deepEqual([r.cc.length, keys(r.wb), "collections" in r.estimate.fetch.cc], [0, ["e.gov/a/WB.pdf"], false]);
 });
 
+await t("a record's body against the index's digest: the record's closing blank line is not part of the file; a cut or changed body differs", async () => {
+  const { hasDigest, base32 } = await import("../lib/clone/whole.js");
+  const { parseWarc } = await import("../lib/vendor/extract.js");
+  const { createHash } = await import("node:crypto");
+  // Published value: the SHA-1 of nothing, as Common Crawl's index writes it.
+  assert.equal(base32(createHash("sha1").update("").digest()), "3I42H3S6NNFQ2MSVX7XZKYAYSCX5QBYJ");
+  const file = Buffer.from("%PDF-1.4 a file\r\n%%EOF");
+  const digest = base32(createHash("sha1").update(file).digest());
+  const record = (body) => parseWarc(gzipSync(Buffer.concat([Buffer.from("WARC/1.0\r\nWARC-Type: response\r\n\r\nHTTP/1.1 200 OK\r\nContent-Type: application/pdf\r\n\r\n"), body, Buffer.from("\r\n\r\n")]))).body;
+  assert.equal(record(file).length, file.length + 4, "the parser leaves the blank line on");
+  assert.equal(hasDigest(record(file), digest), true);
+  assert.equal(hasDigest(record(file), `sha1:${digest}`), true);
+  assert.equal(hasDigest(file, digest), true);
+  // A file that itself ends in a blank line is not cut short by the check.
+  const ends = Buffer.from("text\r\n\r\n");
+  assert.equal(hasDigest(record(ends), base32(createHash("sha1").update(ends).digest())), true);
+  assert.equal(hasDigest(record(file.subarray(0, 15)), digest), false, "cut off");
+  assert.equal(hasDigest(record(Buffer.from("%PDF-1.4 b file\r\n%%EOF")), digest), false, "another file");
+});
+
 await t("a record is read from the collection's own bucket, whole or not at all, and never through the AWS reader", async () => {
   const item = { file: F("EOT-2016", "a"), offset: 100, length: 4 };
   const ans = (status, body = "") => async () => new Response(body, { status });

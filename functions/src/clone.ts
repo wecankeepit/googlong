@@ -1916,13 +1916,18 @@ export function cubeJoinEnabled(env: Record<string, string | undefined> = proces
  * Ask for the join, named for the domain and a 15-minute window as the corpus codebase names it
  * (`cubeJoinTaskId`), so the two cloners' asks coalesce. Never throws into a publish: a join not
  * asked for leaves the map's clone figures as of an older version, and the map says so.
+ * `listing`: a new listing's id. Its cubes carry no clone at all until the join, and it publishes
+ * once, so its ask waits for no window.
  */
-export async function enqueueCubeJoin(domain: string, now = Date.now()): Promise<void> {
+export async function enqueueCubeJoin(domain: string, now = Date.now(), listing?: string): Promise<void> {
   const windowS = 15 * 60;
+  const when = listing
+    ? { id: `cubejoin-${domain.replace(/[^a-z0-9-]/g, "-")}-list-${listing}` }
+    : { id: `cubejoin-${domain.replace(/[^a-z0-9-]/g, "-")}-${Math.floor(now / (windowS * 1000))}`, scheduleDelaySeconds: windowS - Math.floor((now / 1000) % windowS) };
   try {
     await getFunctions()
       .taskQueue("locations/us-central1/functions/corpusCubeJoin")
-      .enqueue({ domain }, { id: `cubejoin-${domain.replace(/[^a-z0-9-]/g, "-")}-${Math.floor(now / (windowS * 1000))}`, scheduleDelaySeconds: windowS - Math.floor((now / 1000) % windowS), dispatchDeadlineSeconds: 1_800 });
+      .enqueue({ domain }, { ...when, dispatchDeadlineSeconds: 1_800 });
   } catch (e) {
     if ((e as { code?: string }).code !== "functions/task-already-exists") console.warn("corpusCubeJoin could not be asked for", domain, e instanceof Error ? e.message : e);
   }
@@ -1968,6 +1973,18 @@ export function heartbeat(ref: FirebaseFirestore.DocumentReference, leaseId: str
   return () => clearInterval(timer);
 }
 
+/**
+ * How long a task that Cloud Tasks sent again waits when it could not take the run's lease: until that lease
+ * ends, plus a little. Null when there is nothing to wait for. A worker killed in mid-batch (fda.gov's resume,
+ * 2026-12-27: out of memory) leaves its lease standing for up to `LEASE_MS`; the task comes again within a
+ * minute, and answering "idle" to it ended the run without a word. Only a retry waits (`retry` > 0): a first
+ * delivery that finds a live lease is a second chain, and ends as before.
+ */
+export function deadLeaseWait(run: { leaseUntil?: number } | undefined, running: boolean, retry: number, now = Date.now()): { waitSeconds: number } | null {
+  const left = (run?.leaseUntil ?? 0) - now;
+  return retry > 0 && running && left > 0 ? { waitSeconds: Math.ceil(left / 1000) + 5 } : null;
+}
+
 /** Take the run's lease for one batch; null when another worker holds it or the run is over. */
 async function lease(domain: string, runId: string): Promise<{ run: RunDoc; leaseId: string } | null> {
   return db.runTransaction(async (tx) => {
@@ -2004,9 +2021,12 @@ async function save(run: RunDoc, leaseId: string, patch: Partial<RunDoc>, domain
  * continue. Idempotent under retry: a batch's output is written under its number before the cursor
  * moves, and the cursor only moves under the lease.
  */
-export async function runBatch(domain: string, runId: string): Promise<"continue" | "done" | "idle" | { waitSeconds: number }> {
+export async function runBatch(domain: string, runId: string, retry = 0): Promise<"continue" | "done" | "idle" | { waitSeconds: number }> {
   const got = await lease(domain, runId);
-  if (!got) return "idle";
+  if (!got) {
+    const held = retry > 0 ? ((await runRef(domain, runId).get()).data() as RunDoc | undefined) : undefined;
+    return deadLeaseWait(held, !!held && RUNNING.has(held.phase) && (held as { engine?: string }).engine !== "corpus", retry) ?? "idle";
+  }
   const { run, leaseId } = got;
   // Renewed while the batch runs: a Wayback replay's retries can outlast the lease.
   const stop = heartbeat(runRef(domain, runId), leaseId);

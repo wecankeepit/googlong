@@ -10,14 +10,16 @@
  * path past `budgetRows`, so a larger domain still fits.
  *
  * **Timeout 1,800 s, the most a task-queue function is given** (Cloud Tasks' dispatch deadline is
- * 30 minutes). fda.gov's size merged on a Mac in the time PLAN's "Step 2b" table gives; Cloud Run's
- * vCPUs are slower, so the margin is the point. A domain that needs longer is a case for one task per
- * partition, which the partition plan already defines.
+ * 30 minutes). Until 2026-12-27 fda.gov's merge took longer (1,878 s for 7.7 million rows, 3,117 s for
+ * 15.9 million) and ended only because an instance went on working while its retry ran. So partitions
+ * are folded `FOLDERS` at a time, none is begun after `LAST_START_MS`, and what is finished is kept
+ * (merge/keep.ts): the retry carries on from there (PLAN, "The merge that could not end").
  *
- * **Retries: three attempts, each with half the budget.** DuckDB's own out-of-memory error is caught
- * inside the merge and the partition split; a process the platform kills for memory cannot catch
- * anything, so its retry starts from smaller partitions. A failed merge deletes nothing it did not
- * write; a retry repairs its own prefix.
+ * **Retries: three attempts, each with half the budget for what is left.** DuckDB's own out-of-memory
+ * error is caught inside the merge and the partition split; a process the platform kills for memory
+ * cannot catch anything, so its retry goes on with smaller partitions. A failed merge deletes nothing it
+ * did not write; a retry repairs its own prefix. A retry that finds the artifact whole does nothing:
+ * the earlier attempt ended after all, and a clone may have been joined to it since.
  *
  * It logs one structured line a run (`corpusMerge`): outcome, seconds by stage, peak RSS, peak temp,
  * partitions, splits and counts — what `scripts/merge-trial.mjs` reads back.
@@ -26,17 +28,19 @@ import { onTaskDispatched } from "firebase-functions/v2/tasks";
 import * as logger from "firebase-functions/logger";
 import { collectionsFor } from "./clone/collections.js";
 import { runMerge } from "./merge/merge.js";
-import { bucketStore } from "./merge/store.js";
+import { bucketStore, type MergeStore } from "./merge/store.js";
 import { ensureApp } from "./app.js";
 
 export const CORPUS_BUCKET = "domain-corpora-000000000000";
 /**
- * Staged rows one partition may hold on a 16 GiB instance, from the fda.gov-size measurement on a Mac
- * (PLAN, "Step 2b"): 18.6 million rows merged whole peaked at 11.8 GB of RSS + temp, too close to
- * 16 GiB to rely on; by partitions of at most 3 million rows, 6.6 GB, in the same 78 s. So past 3
- * million rows the merge partitions; under it, it merges whole.
+ * Staged rows one partition may hold, and partitions folded at once, on a 16 GiB instance. At 15.9 million rows of
+ * fda.gov's addresses, 3 folders of 1 million rows peaked at 11.3 GB on a Mac; the one folder before, at 11.4 there
+ * and 8.9 here (PLAN, "The merge that could not end").
  */
-export const BUDGET_ROWS = 3_000_000;
+export const BUDGET_ROWS = 1_000_000;
+export const FOLDERS = 3;
+/** No partition is begun later than this into an attempt: one takes minutes at most, and 1,800 s is the end. */
+export const LAST_START_MS = 1_500_000;
 export const DOMAIN_RE = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$/;
 
 export interface CorpusMergeRequest {
@@ -94,6 +98,19 @@ export function mergePaths(d: CorpusMergeRequest): { domain: string; runId: stri
   return { domain, runId, input, output };
 }
 
+/** The run whose merge wrote the artifact at `output`: its index.json is written last, so it is whole. Null when there is none. */
+export async function artifactRun(store: Pick<MergeStore, "size" | "open">, output: string): Promise<string | null> {
+  const path = `${output}index.json`;
+  if ((await store.size(path)) === null) return null;
+  const chunks: Buffer[] = [];
+  for await (const b of await store.open(path)) chunks.push(b as Buffer);
+  try {
+    return (JSON.parse(Buffer.concat(chunks).toString("utf8")) as { runId?: string }).runId ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export const corpusMerge = onTaskDispatched<CorpusMergeRequest>(
   {
     region: "us-central1",
@@ -115,8 +132,16 @@ export const corpusMerge = onTaskDispatched<CorpusMergeRequest>(
     const attempt = req.retryCount ?? 0;
     const budgetRows = Math.max(100_000, Math.floor((req.data.budgetRows ?? BUDGET_ROWS) / 2 ** attempt));
     try {
-      const r = await runMerge(await bucketStore(CORPUS_BUCKET), {
+      const store = await bucketStore(CORPUS_BUCKET);
+      if (attempt > 0 && (await artifactRun(store, paths.output)) === paths.runId) {
+        logger.info("corpusMerge", { corpusMerge: true, outcome: "already whole", ...paths, attempt });
+        return;
+      }
+      const r = await runMerge(store, {
         ...paths,
+        folders: FOLDERS,
+        keep: `${paths.input}merge/`,
+        until: t0 + LAST_START_MS,
         cap: typeof req.data.cap === "number" && req.data.cap > 0 ? req.data.cap : undefined,
         budgetRows,
         memoryGb: 10,
@@ -129,7 +154,7 @@ export const corpusMerge = onTaskDispatched<CorpusMergeRequest>(
         corpusMerge: true, outcome: "done", ...paths, attempt, budgetRows,
         seconds: (Date.now() - t0) / 1000, stages: r.seconds,
         peakRssMb: Math.round(ru.maxRSS / 1024), peakTempMb: Math.round(r.peakTempBytes / 2 ** 20),
-        partitions: r.partitions, splits: r.splits, stagedRows: r.stagedRows, rows: r.rows, files: r.files.length,
+        partitions: r.partitions, splits: r.splits, carried: r.carried, stagedRows: r.stagedRows, rows: r.rows, files: r.files.length,
         bySource: r.bySource, capped: r.capped, identityDrift: r.identityDrift, revision: process.env.K_REVISION ?? null,
       });
       if (req.data.notify === "list") {

@@ -1,7 +1,8 @@
 // corpusMerge's own rules: what it may read and write, how it is gated, and the room it is given.
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
-import { mergePaths } from "../lib/corpusMerge.js";
+import { Readable } from "node:stream";
+import { artifactRun, mergePaths, LAST_START_MS } from "../lib/corpusMerge.js";
 
 let failures = 0;
 function t(name, fn) {
@@ -50,6 +51,17 @@ t("a listing waiting on the merge is told at once: notify enqueues its next batc
   assert.ok(code.indexOf("await runMerge(") < code.indexOf("notifyListing(paths.domain, paths.runId)"));
   assert.match(code, /notifyListing\(paths\.domain, paths\.runId\)\.catch\(/);
 });
+
+t("carries on: pieces kept beside the parts, none begun in the last minutes, and a retry of a merge that ended does nothing", () => {
+  assert.match(code, /keep: `\$\{paths\.input\}merge\/`/);
+  assert.match(code, /until: t0 \+ LAST_START_MS/);
+  assert.ok(LAST_START_MS <= 1_500_000);
+  assert.ok(code.indexOf("attempt > 0 && (await artifactRun(store, paths.output)) === paths.runId") < code.indexOf("await runMerge("));
+});
+
+const at = (text) => ({ size: async () => (text === null ? null : text.length), open: async () => Readable.from([Buffer.from(text)]) });
+const runs = [await artifactRun(at(JSON.stringify({ runId: "r1", rows: 1 })), "out/"), await artifactRun(at(null), "out/"), await artifactRun(at("{half"), "out/")];
+t("the artifact's run is its index's; none without a whole index", () => assert.deepEqual(runs, ["r1", null, null]));
 
 if (failures) {
   console.error(`\n${failures} failing`);

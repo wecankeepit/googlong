@@ -4280,6 +4280,7 @@ async function refreshDomainMap(domain: string) {
  * Common Crawl. A batch that throws is retried by the queue from the run's saved cursor; after the
  * last attempt the run is marked failed and its working files removed.
  */
+// 2 GiB since 2026-12-27: Common Crawl's 2014 crawls give fda.gov about 300,000 rows a batch, and one instance passed 1 GiB after 30 batches.
 export const domainCloneWorker = onTaskDispatched<{ domain: string; runId: string; kind?: "list" }>(
   {
     region: REGION,
@@ -4288,7 +4289,7 @@ export const domainCloneWorker = onTaskDispatched<{ domain: string; runId: strin
     // 900 s: one Wayback CDX answer may take up to 600 s (wwwtopdf's timeout). The dispatch deadline
     // (DISPATCH_DEADLINE_S) is above it, and the run's lease is renewed while a batch is alive.
     timeoutSeconds: WORKER_TIMEOUT_S,
-    memory: "1GiB",
+    memory: "2GiB",
     maxInstances: 1,
   },
   async (req) => {
@@ -4298,7 +4299,7 @@ export const domainCloneWorker = onTaskDispatched<{ domain: string; runId: strin
     // The same queue carries the archive listing's batches (listing.ts): one worker for both.
     const list = req.data?.kind === "list";
     try {
-      const r = list ? await runListBatch(domain, runId) : await runBatch(domain, runId);
+      const r = list ? await runListBatch(domain, runId, req.retryCount) : await runBatch(domain, runId, req.retryCount);
       if (r === "continue") await enqueueClone(domain, runId, 0, list ? "list" : "clone");
       // After a transient failure or a 429 (the listing's Wayback stage, the cloner's Wayback tier): the next batch after a wait.
       if (typeof r === "object") await enqueueClone(domain, runId, r.waitSeconds, list ? "list" : "clone");

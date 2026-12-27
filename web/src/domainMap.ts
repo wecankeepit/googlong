@@ -273,7 +273,7 @@ export function canResume(archive: ArchiveField | null | undefined, listing?: Li
   if (listing?.state === "held") return true;
   if (!archive || listing?.state === LISTING_RUNNING) return false;
   const wb = archive.wayback?.state;
-  if (archive.commonCrawl?.skipped?.some((k) => k.transient || /terminated|other side closed|fetch failed|timed out|ECONNRESET|answered 5\d\d/.test(k.reason))) return true;
+  if (archive.commonCrawl?.skipped?.some((k) => k.transient || (!/gives no status or mime type/.test(k.reason) && /terminated|other side closed|fetch failed|timed out|ECONNRESET|answered 5\d\d/.test(k.reason)))) return true;
   return wb === "failed" || wb === "rate-limited" || !archive.sitemap || archive.sitemap.state === "failed";
 }
 

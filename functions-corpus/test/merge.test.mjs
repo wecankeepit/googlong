@@ -15,7 +15,7 @@ import { gzipSync, gunzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { mergeSources } from "../lib/vendor/merge-sources.js";
 import { pageIdentity } from "../lib/vendor/pageIdentity.js";
-import { runMerge, FILE_ROWS, locatorOf } from "../lib/merge/merge.js";
+import { runMerge, FILE_ROWS, locatorOf, locators } from "../lib/merge/merge.js";
 import { dirStore } from "../lib/merge/store.js";
 import { genListing } from "../scripts/listing-gen.mjs";
 
@@ -256,6 +256,98 @@ await t("the locator reaches files/*.parquet; urls.jsonl.gz is unchanged; old pa
   assert.ok(got2.read("urls.jsonl.gz").equals(got.read("urls.jsonl.gz")), "urls.jsonl.gz does not carry the locator");
   const files2 = got2.index.files.map((f) => `'${join(old, "out", f.name)}'`).join(",");
   assert.equal(Number((await c.runAndReadAll(`SELECT count(cc_file) FROM read_parquet([${files2}])`)).getRows()[0][0]), 0);
+});
+
+/** The artifact's files under `a/` and `b/`, byte for byte. */
+const sameArtifact = (dir, a, b) => {
+  const names = readdirSync(join(dir, a, "files")).sort().map((x) => `files/${x}`);
+  assert.deepEqual(readdirSync(join(dir, b, "files")).sort().map((x) => `files/${x}`), names);
+  for (const n of [...names, "cube.parquet", "cube-time.parquet", "urls.jsonl.gz", "index.json"]) assert.ok(readFileSync(join(dir, a, n)).equals(readFileSync(join(dir, b, n))), `${n} differs between ${a} and ${b}`);
+};
+
+await t("partitions folded on three threads at once write the same artifact, out-of-memory splits included", async () => {
+  const dir = root();
+  await genListing(join(dir, "parts"), { scale: 0.0004 });
+  await merge(dir, { output: "one/", budgetRows: 300 });
+  const three = await merge(dir, { output: "three/", budgetRows: 300, folders: 3 });
+  assert.ok(three.res.partitions > 5);
+  sameArtifact(dir, "one", "three");
+  let once = 0;
+  const split = await merge(dir, { output: "split/", budgetRows: 300, folders: 3, injectOom: (p) => p.rows > 200 && once++ < 2 });
+  assert.equal(split.res.splits, 2);
+  sameArtifact(dir, "one", "split");
+});
+
+await t("a merge out of time keeps what it finished; the next attempt carries on, reads no part again, writes the same artifact and leaves nothing kept", async () => {
+  const dir = root();
+  await genListing(join(dir, "parts"), { scale: 0.0004 });
+  await merge(dir, { output: "whole/", budgetRows: 300 });
+  const inner = dirStore(dir);
+  const opened = [];
+  const store = { ...inner, open: (p) => (opened.push(p), inner.open(p)) };
+  const o = { input: "parts/", output: "again/", domain: "example.test", runId: "t", threads: 2, memoryGb: 2, budgetRows: 300, keep: "parts/merge/" };
+  let looks = 0;
+  // `until` is read twice a look, and there is a look before each partition and one while it is folded: two are begun.
+  const cutOff = Object.defineProperty({ ...o }, "until", { get: () => (looks++ < 6 ? Infinity : 0) });
+  await assert.rejects(runMerge(store, cutOff), /out of time with 2 of \d+ partitions folded; they are kept/);
+  assert.equal(existsSync(join(dir, "again", "index.json")), false, "no index before the end");
+  const parts = () => opened.filter((p) => /^parts\/(cc|wb|sm)\//.test(p)).length;
+  assert.ok(parts() > 0);
+  opened.length = 0;
+  const r = await runMerge(store, { ...o, folders: 2 });
+  assert.equal(r.carried, 2);
+  assert.equal(parts(), 0, "the staged rows were kept too");
+  sameArtifact(dir, "whole", "again");
+  assert.deepEqual(readdirSync(join(dir, "parts", "merge"), { recursive: true }).filter((f) => /\.(json|parquet)$/.test(f)), [], "nothing is left kept");
+  // Kept for other parts, or by other code: not used.
+  looks = 0;
+  await assert.rejects(runMerge(store, Object.defineProperty({ ...o, output: "other/" }, "until", { get: () => (looks++ < 6 ? Infinity : 0) })), /out of time/);
+  writePart(join(dir, "parts"), "cc", 77_777, [["example.test/new", "https://example.test/new", "2026-10", "CC-1"]]);
+  const more = await runMerge(store, { ...o, output: "other/" });
+  assert.equal(more.carried, 0);
+  assert.equal(more.rows, r.rows + 1);
+});
+
+await t("the locator's index gives what a search of every row gave, and reads a family's rows once however many lines ask", async () => {
+  // The search it replaced, as it was until 2026-12-27.
+  const search = (line, id, cc) => {
+    if (line.cc === null) return null;
+    let best = null;
+    for (const { id: rid, row } of cc) {
+      if (row.length < 10 || row[2] !== line.cc || row[3] !== line.crawl) continue;
+      const own = rid === id;
+      const ok = row[5] === "200";
+      if (!best || (own && !best.own) || (own === best.own && ok && !best.ok)) best = { own, ok, row };
+    }
+    return best && { file: best.row[8], offset: best.row[9], length: best.row[6] };
+  };
+  let a = 7;
+  const r = (n) => ((a = (a * 1103515245 + 12345) & 0x7fffffff) >> 8) % n;
+  let found = 0;
+  let none = 0;
+  for (let f = 0; f < 3_000; f++) {
+    const cc = Array.from({ length: r(9) }, (_, i) => {
+      const row = [`x?${r(4)}`, "u", `2014-0${1 + r(2)}`, `C${r(2)}`];
+      if (r(6)) row.push("t", r(2) ? "200" : "206", r(3) ? i : null, "d", `f${i}`, i);
+      return { id: row[0], row };
+    });
+    const go = locators(cc);
+    for (let k = 0; k < 6; k++) {
+      const line = { cc: r(8) ? `2014-0${1 + r(2)}` : null, crawl: `C${r(2)}` };
+      const id = `x?${r(5)}`;
+      const want = search(line, id, cc);
+      assert.deepEqual(go(line, id), want);
+      if (want) found++;
+      else none++;
+    }
+  }
+  assert.ok(found > 1_000 && none > 1_000, `${found} found, ${none} none`);
+  let passes = 0;
+  const rows = Array.from({ length: 500 }, (_, i) => ({ id: `x?${i}`, row: [`x?${i}`, "u", "2014-10", "C", "t", "200", 1, "d", "f", i] }));
+  const counted = { [Symbol.iterator]: () => (passes++, rows[Symbol.iterator]()) };
+  const go = locators(counted);
+  for (let i = 0; i < 500; i++) assert.equal(go({ cc: "2014-10", crawl: "C" }, `x?${i}`).offset, i);
+  assert.equal(passes, 1);
 });
 
 if (failures) {

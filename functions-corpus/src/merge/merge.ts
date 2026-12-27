@@ -32,8 +32,9 @@
  * is split in two and retried, down to one block. A process the platform kills cannot catch anything:
  * the task's retry runs again with half the budget (corpusMerge.ts).
  */
-import { createGunzip, gzipSync } from "node:zlib";
-import { createInterface } from "node:readline";
+import { gunzip, gzipSync } from "node:zlib";
+import { promisify } from "node:util";
+import { Worker } from "node:worker_threads";
 import { mkdirSync, rmSync, statSync, existsSync, readdirSync, writeFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -43,6 +44,7 @@ import { mergeSources, countSources, type ArchiveLine, type BySource, type CcRow
 import { pageIdentity } from "../vendor/pageIdentity.js";
 import { contentClass } from "../vendor/contentClass.js";
 import type { MergeStore } from "./store.js";
+import { keeper, type Piece, type Staged } from "./keep.js";
 
 /** Bump when the artifact's columns or rules change; it is written into index.json. */
 export const ARTIFACT_VERSION = 3;
@@ -68,6 +70,12 @@ export interface MergeOpts {
   /** DuckDB's memory_limit, in GB (a hint: step 1 measured the process going 1–2.6 GB over it). */
   memoryGb?: number;
   threads?: number;
+  /** Partitions folded at once, each on a thread with a DuckDB of its own and its share of `memoryGb`. One, by default, folds here. */
+  folders?: number;
+  /** Where finished pieces are kept for a later attempt (keep.ts), ending in `/`; nothing is kept when unset. */
+  keep?: string;
+  /** No partition is begun after this time (ms since the epoch): the merge throws, its pieces kept. */
+  until?: number;
   /** Local scratch (on Cloud Run this is memory). */
   workDir?: string;
   /** Provenance: what made it. */
@@ -86,6 +94,8 @@ export interface MergeResult {
   waybackReplay: number;
   partitions: number;
   splits: number;
+  /** Partitions an earlier attempt had finished. */
+  carried: number;
   stagedRows: number;
   stagedBytes: number;
   identityDrift: number;
@@ -119,7 +129,34 @@ export async function partNames(store: MergeStore, input: string, kind: string):
   return (await store.list(base)).filter((n) => /\/\d{5}\.jsonl\.gz$/.test(n)).sort();
 }
 
-async function stage(c: DuckDBConnection, store: MergeStore, input: string, dir: string): Promise<{ rows: number; parts: number; crawls: string[] }> {
+/** Part files read and unzipped ahead of the one being staged: a listing has a thousand, each a request to the store. */
+const READ_AHEAD = 6;
+const unzip = promisify(gunzip);
+
+/** Each part's lines, in the order given, the next few already on their way. */
+async function* partLines(store: MergeStore, names: string[]): AsyncGenerator<Buffer> {
+  const get = async (name: string) => {
+    const chunks: Buffer[] = [];
+    for await (const b of await store.open(name)) chunks.push(b as Buffer);
+    return unzip(Buffer.concat(chunks));
+  };
+  const ahead: Promise<Buffer>[] = [];
+  try {
+    for (let k = 0; k < names.length || ahead.length; ) {
+      while (k < names.length && ahead.length < READ_AHEAD) {
+        const p = get(names[k++]);
+        // Its failure is thrown where it is awaited; until then it must not count as unhandled.
+        p.catch(() => {});
+        ahead.push(p);
+      }
+      yield await ahead.shift()!;
+    }
+  } finally {
+    await Promise.allSettled(ahead);
+  }
+}
+
+async function stage(c: DuckDBConnection, store: MergeStore, input: string, dir: string): Promise<Staged> {
   mkdirSync(dir, { recursive: true });
   const fresh = async () => {
     await c.run(`DROP TABLE IF EXISTS stg`);
@@ -140,10 +177,12 @@ async function stage(c: DuckDBConnection, store: MergeStore, input: string, dir:
     app = await fresh();
   };
   for (const [src, kind] of KINDS.entries()) {
-    for (const name of await partNames(store, input, kind)) {
+    for await (const text of partLines(store, await partNames(store, input, kind))) {
       parts++;
-      const lines = createInterface({ input: (await store.open(name)).pipe(createGunzip()), crlfDelay: Infinity });
-      for await (const line of lines) {
+      for (let from = 0, to = 0; from < text.length; from = to + 1) {
+        to = text.indexOf(10, from);
+        if (to < 0) to = text.length;
+        const line = text.toString("utf8", from, to > from && text[to - 1] === 13 ? to - 1 : to);
         if (!line) continue;
         const r = JSON.parse(line) as unknown[];
         const id = String(r[0]);
@@ -222,17 +261,42 @@ interface OutRow {
  * mergeSources, so urls.jsonl.gz's lines are what they were.
  */
 export function locatorOf(line: ArchiveLine, id: string, cc: { id: string; row: CcRow }[]): OutRow["loc"] {
-  if (line.cc === null) return null;
-  let best: { own: boolean; ok: boolean; row: CcRow } | null = null;
-  for (const { id: rid, row } of cc) {
-    if (row.length < 10 || row[2] !== line.cc || row[3] !== line.crawl) continue;
-    const own = rid === id;
-    const ok = row[5] === "200";
-    if (!best || (own && !best.own) || (own === best.own && ok && !best.ok)) best = { own, ok, row };
-  }
-  if (!best) return null;
-  const r = best.row as [string, string, string, string, string, string, number | null, string, string, number];
-  return { file: r[8], offset: r[9], length: r[6] };
+  return locators(cc)(line, id);
+}
+
+/**
+ * The same for every line of one family, with one pass over its rows: they are kept by month and crawl, and within
+ * those by file. Searching all of them for every line took time as the square of the family, and fda.gov has pages
+ * with 95,000 `?query` variants and more (PLAN, "The merge that could not end", 2026-12-27).
+ */
+export function locators(cc: { id: string; row: CcRow }[]): (line: ArchiveLine, id: string) => OutRow["loc"] {
+  type Best = { ok: boolean; row: CcRow };
+  type At = { any: Best; own: Map<string, Best> };
+  const better = (a: Best | undefined, b: Best) => (!a || (b.ok && !a.ok) ? b : a);
+  let at: Map<string, At> | null = null;
+  const key = (month: string, crawl: string | null) => `${month} ${crawl}`;
+  const index = () => {
+    const m = new Map<string, At>();
+    for (const { id, row } of cc) {
+      if (row.length < 10) continue;
+      const b: Best = { ok: row[5] === "200", row };
+      const k = key(row[2], row[3]);
+      const e = m.get(k);
+      if (!e) m.set(k, { any: b, own: new Map([[id, b]]) });
+      else {
+        e.any = better(e.any, b);
+        e.own.set(id, better(e.own.get(id), b));
+      }
+    }
+    return m;
+  };
+  return (line, id) => {
+    if (line.cc === null) return null;
+    const e = (at ??= index()).get(key(line.cc, line.crawl));
+    if (!e) return null;
+    const r = (e.own.get(id) ?? e.any).row as [string, string, string, string, string, string, number | null, string, string, number];
+    return { file: r[8], offset: r[9], length: r[6] };
+  };
 }
 
 function reduceSql(stageGlob: string, p: Partition): string {
@@ -280,9 +344,10 @@ function foldFamily(rows: unknown[][], drift: { n: number }): OutRow[] {
   }
   const { lines } = mergeSources(cc, wb, Number.POSITIVE_INFINITY, sm);
   const fam = String(rows[0][0]);
+  const loc = locators(ccById);
   if (stats.size === 1 && lines.length === 1) {
     const [id, s] = [...stats][0];
-    return [{ line: lines[0], id, ...s, loc: locatorOf(lines[0], id, ccById) }];
+    return [{ line: lines[0], id, ...s, loc: loc(lines[0], id) }];
   }
   const out: OutRow[] = [];
   const survivors = new Set<string>();
@@ -295,7 +360,7 @@ function foldFamily(rows: unknown[][], drift: { n: number }): OutRow[] {
     }
     survivors.add(id);
     const s = stats.get(id) ?? { ccFirst: null, ccSeen: 0, wbFirst: null, wbSeen: 0, firstOrd: Number.MAX_SAFE_INTEGER };
-    out.push({ line, id, ...s, loc: locatorOf(line, id, ccById) });
+    out.push({ line, id, ...s, loc: loc(line, id) });
   }
   // A variant that folded went into its bare file: its captures count there.
   const bare = out.find((o) => o.id === fam);
@@ -321,7 +386,7 @@ const OUT_COLS = `id VARCHAR, url VARCHAR, cc VARCHAR, crawl VARCHAR, cc_first V
  * on a connection with an open result (it held at test sizes, where the result was already read, and
  * failed at fda.gov's).
  */
-async function foldPartition(c: DuckDBConnection, w: DuckDBConnection, stageGlob: string, p: Partition, outFile: string, drift: { n: number }): Promise<number> {
+export async function foldPartition(c: DuckDBConnection, w: DuckDBConnection, stageGlob: string, p: Partition, outFile: string, drift: { n: number }): Promise<number> {
   await w.run(`DROP TABLE IF EXISTS outp`);
   await w.run(`CREATE TABLE outp (${OUT_COLS})`);
   const app = await w.createAppender("outp");
@@ -378,6 +443,55 @@ async function foldPartition(c: DuckDBConnection, w: DuckDBConnection, stageGlob
   await w.run(`COPY (SELECT * FROM outp ORDER BY id) TO ${lit(outFile)} (FORMAT PARQUET, COMPRESSION 'zstd', ROW_GROUP_SIZE ${ROW_GROUP})`);
   await w.run(`DROP TABLE outp`);
   return n;
+}
+
+type Folder = { fold(p: Partition, file: string): Promise<Piece>; close(): Promise<unknown> };
+
+/** Heap a folding thread may use, in MB: a family is held whole while it is folded. */
+const FOLDER_HEAP_MB = 4_096;
+
+/** `n` threads that each fold one partition at a time (foldWorker.ts). One that dies, of memory say, is replaced at its next partition. */
+function folderPool(n: number, o: { stageGlob: string; memoryGb: number; threads: number; spill: string }): Folder[] {
+  return Array.from({ length: n }, (_, k): Folder => {
+    const spill = join(o.spill, `f${k}`);
+    mkdirSync(spill, { recursive: true });
+    let w: Worker | null = null;
+    type Said = { ready?: true; rows?: number; drift?: number; error?: string };
+    const answer = (from: Worker) =>
+      new Promise<Said>((resolve, reject) => {
+        // Only these three come off: a Worker's own listeners must stay, or its messages stop.
+        const off = () => void (from.off("message", said), from.off("error", broke), from.off("exit", left));
+        const dead = (e: Error) => {
+          off();
+          w = null;
+          from.on("error", () => {});
+          reject(e);
+        };
+        const said = (m: Said) => (off(), resolve(m));
+        const broke = (e: Error) => dead(e);
+        const left = (code: number) => dead(new Error(`a folding thread ended with ${code}`));
+        from.on("message", said);
+        from.on("error", broke);
+        from.on("exit", left);
+      });
+    return {
+      async fold(p, file) {
+        if (!w) {
+          w = new Worker(new URL("./foldWorker.js", import.meta.url), {
+            workerData: { ...o, spill, memoryGb: Math.max(1, Math.floor(o.memoryGb / n)), threads: Math.max(1, Math.floor(o.threads / n)) },
+            resourceLimits: { maxOldGenerationSizeMb: FOLDER_HEAP_MB },
+          });
+          await answer(w);
+        }
+        const got = answer(w);
+        w.postMessage({ p, file });
+        const m = await got;
+        if (m.error !== undefined) throw new Error(m.error);
+        return { rows: m.rows!, drift: m.drift! };
+      },
+      close: async () => w?.terminate(),
+    };
+  });
 }
 
 // ---------------------------------------------------------------- 5. write
@@ -461,40 +575,130 @@ export async function runMerge(store: MergeStore, o: MergeOpts): Promise<MergeRe
     await c.run(`PRAGMA preserve_insertion_order=true`);
 
     let t0 = Date.now();
-    const st = await stage(c, store, o.input, stageDir);
-    lap("stage", t0);
+    const names = (await Promise.all(KINDS.map((k) => partNames(store, o.input, k)))).flat();
+    const code = ["./merge.js", "../vendor/merge-sources.js"].map((f) => readFileSync(new URL(f, import.meta.url)));
+    const key = createHash("sha1").update(Buffer.concat([...code, Buffer.from(names.join("\n"))])).digest("hex");
+    const keeping = keeper(store, o.keep ?? null, key);
+    const budget = o.budgetRows ?? Number.POSITIVE_INFINITY;
     const stageGlob = join(stageDir, "*.parquet");
+    const before = await keeping.plan();
+    let st: Staged;
+    let chunks: string[];
+    let parts: Partition[];
+    if (before) {
+      ({ staged: st, chunks, partitions: parts } = before);
+      await keeping.fetchStage(chunks, stageDir);
+      lap("stage", t0);
+      log("carried on", { rows: st.rows, partitions: parts.length });
+    } else {
+      // A database of its own, closed after: what staging held (6 GB at fda.gov's size) is given back before the folders ask for theirs.
+      const own = await DuckDBInstance.create(":memory:");
+      const sc = await own.connect();
+      try {
+        await sc.run(`PRAGMA memory_limit='${Math.min(4, o.memoryGb ?? 8)}GB'`);
+        await sc.run(`PRAGMA threads=${o.threads ?? 4}`);
+        await sc.run(`PRAGMA temp_directory=${lit(spill)}`);
+        await sc.run(`PRAGMA preserve_insertion_order=true`);
+        st = await stage(sc, store, o.input, stageDir);
+      } finally {
+        sc.closeSync();
+        own.closeSync();
+      }
+      chunks = readdirSync(stageDir).sort();
+      lap("stage", t0);
+    }
     const stagedBytes = dirBytes(stageDir);
     log("staged", { rows: st.rows, parts: st.parts, stagedBytes });
 
     t0 = Date.now();
-    const budget = o.budgetRows ?? Number.POSITIVE_INFINITY;
-    let queue: Partition[] = st.rows === 0 ? [] : st.rows <= budget ? [{ lo: "", hi: "\u{10FFFF}", rows: st.rows }] : await plan(c, stageGlob, budget);
+    if (!before) {
+      parts = st.rows === 0 ? [] : st.rows <= budget ? [{ lo: "", hi: "\u{10FFFF}", rows: st.rows }] : await plan(c, stageGlob, budget);
+      await keeping.saveStage(stageDir, st, chunks, parts);
+    }
     lap("plan", t0);
-    log("planned", { partitions: queue.length, budget: Number.isFinite(budget) ? budget : null });
+    log("planned", { partitions: parts!.length, budget: Number.isFinite(budget) ? budget : null });
 
+    // The partitions in identity order. One is folded where a folder is free; a split puts its halves in its place.
     t0 = Date.now();
-    const done: { p: Partition; file: string; rows: number }[] = [];
-    const drift = { n: 0 };
+    type Slot = { p: Partition; file: string; got: Piece | null; busy: boolean };
+    let made = 0;
+    const slot = (p: Partition): Slot => ({ p, file: join(partDir, `${String(made++).padStart(5, "0")}.parquet`), got: null, busy: false });
+    let slots = parts!.map(slot);
     let splits = 0;
-    while (queue.length) {
-      const p = queue.shift()!;
-      const file = join(partDir, `${String(done.length).padStart(5, "0")}.parquet`);
+    let carried = 0;
+    /** Never the end state: the range is cut in pieces of at most `rows`, folded in order in its place. */
+    const cutNow = async (s: Slot, rows: number): Promise<boolean> => {
+      const pieces = await plan(c, stageGlob, Math.max(1, Math.floor(rows)), s.p);
+      if (pieces.length < 2) return false;
+      slots = slots.flatMap((x) => (x === s ? pieces.map(slot) : [x]));
+      await keeping.savePlan(st, chunks, slots.map((x) => x.p));
+      return true;
+    };
+    // One at a time: two folders may ask at once, and `c` is one connection.
+    let cutting: Promise<unknown> = Promise.resolve();
+    const cut = (s: Slot, rows: number): Promise<boolean> => {
+      const p = cutting.then(() => cutNow(s, rows));
+      cutting = p.catch(() => {});
+      return p;
+    };
+    if (before) {
+      for (const s of slots) if ((s.got = await keeping.piece(s.p, s.file))) carried++;
+      // A retry's smaller budget, for what is left.
+      for (const s of slots.filter((x) => !x.got && x.p.rows > budget)) await cut(s, budget);
+    }
+    const here: Folder = {
+      async fold(p, file) {
+        const drift = { n: 0 };
+        try {
+          return { rows: await foldPartition(c, w, stageGlob, p, file, drift), drift: drift.n };
+        } catch (e) {
+          await w.run(`DROP TABLE IF EXISTS outp`).catch(() => {});
+          throw e;
+        }
+      },
+      close: async () => {},
+    };
+    const left = slots.filter((s) => !s.got).length;
+    const many = Math.min(o.folders ?? 1, left);
+    const free = many > 1 ? folderPool(many, { stageGlob, memoryGb: o.memoryGb ?? 8, threads: o.threads ?? 4, spill }) : [here];
+    const all = [...free];
+    const running = new Set<Promise<void>>();
+    let failed: unknown = null;
+    const foldSlot = async (s: Slot, f: Folder) => {
       try {
-        if (o.injectOom?.(p)) throw new Error("Out of Memory Error: could not allocate block (injected by a test)");
-        const rows = await foldPartition(c, w, stageGlob, p, file, drift);
-        done.push({ p, file, rows });
+        if (o.injectOom?.(s.p)) throw new Error("Out of Memory Error: could not allocate block (injected by a test)");
+        const got = await f.fold(s.p, s.file);
+        await keeping.savePiece(s.p, s.file, got);
+        s.got = got;
       } catch (e) {
         if (!isOom(e)) throw e;
-        // Never the end state: split the range and go on with its halves, in order.
-        const halves = await plan(c, stageGlob, Math.max(1, Math.floor(p.rows / 2)), p);
-        if (halves.length < 2) throw new Error(`out of memory on one block of ${p.rows} rows (${p.lo} … ${p.hi}), which cannot be split without splitting a family: ${e instanceof Error ? e.message : e}`);
+        if (!(await cut(s, s.p.rows / 2))) throw new Error(`out of memory on one block of ${s.p.rows} rows (${s.p.lo} … ${s.p.hi}), which cannot be split without splitting a family: ${e instanceof Error ? e.message : e}`);
         splits++;
-        log("split", { lo: p.lo, hi: p.hi, rows: p.rows, into: halves.length });
-        await w.run(`DROP TABLE IF EXISTS outp`).catch(() => {});
-        queue = [...halves, ...queue];
+        log("split", { lo: s.p.lo, hi: s.p.hi, rows: s.p.rows });
       }
+    };
+    try {
+      while (slots.some((s) => !s.got)) {
+        const s = slots.find((x) => !x.got && !x.busy);
+        const late = o.until !== undefined && Date.now() > o.until;
+        if (s && free.length && failed === null && !late) {
+          const f = free.shift()!;
+          s.busy = true;
+          const p: Promise<void> = foldSlot(s, f)
+            .catch((e) => void (failed ??= e))
+            .finally(() => (running.delete(p), free.push(f), (s.busy = false)));
+          running.add(p);
+          continue;
+        }
+        if (!running.size) throw failed ?? new Error(`out of time with ${slots.filter((x) => x.got).length} of ${slots.length} partitions folded${o.keep ? "; they are kept, and the next attempt carries on from them" : ""}`);
+        await Promise.race(running);
+      }
+    } finally {
+      await Promise.allSettled(running);
+      await Promise.all(all.map((f) => f.close()));
     }
+    const done = slots.map((s) => ({ p: s.p, file: s.file, rows: s.got!.rows }));
+    const drift = { n: slots.reduce((a, s) => a + s.got!.drift, 0) };
     lap("fold", t0);
 
     // The cap, as mergeSources applies it: Common Crawl's first, then Wayback's, then the sitemap's,
@@ -608,10 +812,11 @@ export async function runMerge(store: MergeStore, o: MergeOpts): Promise<MergeRe
       if (mine.test(rel) && rel !== "index.json" && !written.includes(rel)) await store.remove(name);
     }
     await store.upload(join(outDir, "index.json"), out + "index.json", "application/json");
+    await keeping.clear();
     lap("upload", t0);
 
     return {
-      files, rows: kept, bySource, capped, variants: bs[9], waybackReplay: bs[10], partitions: done.length, splits,
+      files, rows: kept, bySource, capped, variants: bs[9], waybackReplay: bs[10], partitions: done.length, splits, carried,
       stagedRows: st.rows, stagedBytes, identityDrift: drift.n, urlsJsonl, seconds: t, peakTempBytes: Math.max(peakTemp, dirBytes(work)),
     };
   } finally {

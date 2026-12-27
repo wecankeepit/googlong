@@ -39,7 +39,7 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { db } from "./common.js";
 import { ArchiveError, archiveGet, ARCHIVE_PACE, withCcLease, type ClusterBlock, type LeaseDb } from "./domains.js";
 import { getFunctions } from "firebase-admin/functions";
-import { CC_DATA, CORPUS_BUCKET, BATCH_MS, LEASE_MS, ccSource, enqueue, heartbeat, walkListing, type ListSource, type PlanEntry, type PlanSink, type SkippedCrawl } from "./clone.js";
+import { CC_DATA, CORPUS_BUCKET, BATCH_MS, LEASE_MS, ccSource, deadLeaseWait, enqueue, enqueueCubeJoin, heartbeat, walkListing, type ListSource, type PlanEntry, type PlanSink, type SkippedCrawl } from "./clone.js";
 import { bareIdentity, canonicalUrl, pageIdentity, redactUrl } from "./pageIdentity.js";
 import { contentClass, mimeBase } from "./contentClass.js";
 import { gcsStore, readJson, readJsonl, removePrefix, writeJsonl, type ObjectStore } from "./objectStore.js";
@@ -312,6 +312,8 @@ export function retryPlan(skipped: SkippedCrawl[]): { retry: CcRetry[]; keep: Sk
  */
 export function cutShortAt(k: SkippedCrawl): number | null {
   if (k.transient) return k.from ?? 0;
+  // Read again after a cut, its index turned out to be of no use: the reason still names the cut, but there is nothing to go on with.
+  if (/gives no status or mime type/.test(k.reason)) return null;
   if (!/terminated|other side closed|fetch failed|timed out|ECONNRESET|answered 5\d\d/.test(k.reason)) return null;
   const last = [...k.reason.matchAll(/\(after (\d+) of \d+ index blocks\)/g)].at(-1);
   return last ? Number(last[1]) : 0;
@@ -2074,9 +2076,12 @@ export type BatchResult = "continue" | "done" | "idle" | { waitSeconds: number }
  * - sitemap: robots.txt, then sitemap files for about `BATCH_MS`.
  * - finishing: merge, write the archive whole, then point the record at it.
  */
-export async function runListBatch(domain: string, runId: string): Promise<BatchResult> {
+export async function runListBatch(domain: string, runId: string, retry = 0): Promise<BatchResult> {
   const got = await lease(domain, runId);
-  if (!got) return "idle";
+  if (!got) {
+    const held = retry > 0 ? ((await runRef(domain, runId).get()).data() as ListRun | undefined) : undefined;
+    return deadLeaseWait(held, !!held && RUNNING.has(held.phase), retry) ?? "idle";
+  }
   const { run, leaseId } = got;
   // The lease is renewed while the batch runs (a CDX answer may take up to `WAYBACK_TIMEOUT_MS`), so it
   // stays short for a batch that died and long enough for one that is alive.
@@ -2239,6 +2244,9 @@ async function listBatch(domain: string, runId: string, run: ListRun, leaseId: s
       }
       const meta = await publishFromIndex(st, run, w.index);
       const ok = await save(run, leaseId, { phase: "done" }, { archive: meta }, meta.urls);
+      // A large listing's map is drawn from its cubes, and new ones have no clone on them until corpusCubeJoin
+      // joins it: only a clone's publish asked for that, so a new listing lost the map's cloned figures.
+      if (ok && meta.urlsFile === false) await enqueueCubeJoin(run.domain, Date.now(), run.runId);
       return ok ? "done" : "idle";
     }
     return "idle";

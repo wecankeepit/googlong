@@ -30,6 +30,10 @@ const archive = listing.archive as unknown as ArchiveField;
 const engine = memoryEngine(listing.rows as unknown as FacetRow[]);
 const ALL = exampleHits(listing.rows, WPM);
 const NOTCHES = [...new Set(ALL.map((h) => Math.round(h.minutes)))].sort((a, b) => a - b);
+/** How long you have, one press each: only lengths that leave something out and something in. */
+const HAVE = [5, 10, 15, 30].filter((m) => NOTCHES[0] <= m && m < NOTCHES[NOTCHES.length - 1]);
+/** The slider's last notch within that many minutes. */
+const upTo = (m: number) => NOTCHES.findLastIndex((n) => n <= m);
 const TRY = ["startup", "ideas", "how to", "work"];
 
 type Order = "longest" | "shortest" | "a to z";
@@ -129,6 +133,14 @@ export default function SignedOut({ onSignIn, error }: { onSignIn: () => void; e
             <span className="rangelabel muted">
               {fmtNotch(NOTCHES[range.floor])} to {fmtNotch(NOTCHES[range.ceil])} · {shown.length} of {found.length} shown
             </span>
+          </div>
+          <div className="haverow" role="group" aria-label="how long you have">
+            <span className="muted">I have</span>
+            {[...HAVE.map((m) => ({ label: fmtNotch(m), ceil: upTo(m) })), { label: "any time", ceil: NOTCHES.length - 1 }].map(({ label, ceil }) => (
+              <button key={label} type="button" className="small" aria-pressed={range.floor === 0 && range.ceil === ceil} onClick={() => setRange({ floor: 0, ceil })}>
+                {label}
+              </button>
+            ))}
           </div>
         </MeasuredPanel>
       )}
