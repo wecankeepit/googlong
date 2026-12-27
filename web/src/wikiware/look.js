@@ -145,14 +145,14 @@ function safeRules(text, { protect = null } = {}) {
  * 'controls' only those on buttons and links (the default), 'public' only inside data-public, 'all' whatever the page shows.
  * What is marked as someone's own (data-private, data-ref) never has any.
  */
-function lineOf(el, words = 'controls') {
+function lineOf(el, words = 'controls', most = 60) {
   const box = el.getBoundingClientRect(), style = getComputedStyle(el);
   const names = (el.getAttribute('class') || '').trim().split(/\s+/).filter(Boolean).slice(0, 14).join('.');
   // A control in, or around, a part marked as someone's own is told without any words: its title can repeat them.
   const own = el.closest('[data-ref],[data-private]') || el.querySelector('[data-ref],[data-private]');
   const control = el.matches(CONTROLS);
   let said = '';
-  if (!own && words === 'all') said = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data.trim()).join(' ').trim().slice(0, 60);
+  if (!own && words === 'all') said = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data.trim()).join(' ').trim().slice(0, most);
   if (!own && !said && control && (words !== 'public' || el.closest('[data-public]'))) said = (el.title || el.getAttribute('aria-label') || (el.matches('a,button') ? el.textContent : '') || '').trim().slice(0, 40);
   const back = /, 0\)$/.test(style.backgroundColor) ? '' : ` on ${style.backgroundColor}`;
   return `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}${names ? `.${names}` : ''} ${Math.round(box.width)}x${Math.round(box.height)} ${style.fontSize} ${style.color}${back}${said ? ` "${said}"` : ''}`;
@@ -160,9 +160,9 @@ function lineOf(el, words = 'controls') {
 
 /**
  * An outline of what the page shows. `host` is left out; what matches `closed` is named and not opened, for parts that
- * repeat others or hold what visitors wrote.
+ * repeat others or hold what visitors wrote. `theme`: what the page looks like now, dark or light.
  */
-function outline({ host = null, words, closed = '' } = {}) {
+function outline({ host = null, words, closed = '', theme = '' } = {}) {
   const lines = [];
   const walk = (el, depth) => {
     if (el === host || el.tagName === 'WIKIWARE-ANSWERS' || lines.length > 260 || depth > 22 || /^(SCRIPT|STYLE|NOSCRIPT|IFRAME|svg|path)$/.test(el.tagName)) return;
@@ -174,23 +174,106 @@ function outline({ host = null, words, closed = '' } = {}) {
     for (const child of el.children) walk(child, depth + 1);
   };
   const root = document.documentElement;
-  lines.push(`window ${innerWidth}x${innerHeight}, html${root.dataset.theme ? ` data-theme="${root.dataset.theme}"` : ''}${root.className ? ` class="${root.className}"` : ''}`);
+  lines.push(`window ${innerWidth}x${innerHeight}, html${root.dataset.theme ? ` data-theme="${root.dataset.theme}"` : ''}${root.className ? ` class="${root.className}"` : ''}${theme ? `, showing its ${theme} look now` : ''}`);
   walk(document.body, 0);
   return lines.join('\n').slice(0, 24000);
 }
 
+/** What is behind a part's letters: the part that has it, and its colors, more than one for a gradient. */
+function groundOf(el) {
+  for (let up = el; up; up = up.parentElement) {
+    const { backgroundColor, backgroundImage } = getComputedStyle(up);
+    const colors = [...(backgroundImage.match(/[\w-]+\([^()]*\)/g) || []), backgroundColor].map((c) => inkOf(c)).filter((c) => c && c[3] > 127);
+    if (colors.length) return { from: up, colors };
+  }
+  return { from: null, colors: [[255, 255, 255]] };
+}
+/** How far an ink stands out from each of these colors, at the least: 1 (not at all) to 21. */
+function apart(ink, colors) {
+  const light = ([r, g, b]) => [r, g, b].reduce((sum, c, i) => sum + [0.2126, 0.7152, 0.0722][i] * ((c / 255 + 0.055) / 1.055) ** 2.4, 0);
+  return Math.min(...colors.map((c) => { const [a, b] = [light(c), light(ink)]; return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); }));
+}
 /** How far a part's letters stand out from what is behind them, 1 (not at all) to 21. */
 function contrastOf(el) {
-  const light = ([r, g, b]) => [r, g, b].reduce((sum, c, i) => sum + [0.2126, 0.7152, 0.0722][i] * ((c / 255 + 0.055) / 1.055) ** 2.4, 0);
-  const behind = [];
-  for (let up = el; up && !behind.length; up = up.parentElement) {
-    const { backgroundColor, backgroundImage } = getComputedStyle(up);
-    behind.push(...[...(backgroundImage.match(/[\w-]+\([^()]*\)/g) || []), backgroundColor].map((c) => inkOf(c)).filter((c) => c && c[3] > 127));
-  }
   const ink = inkOf(getComputedStyle(el).color);
   if (!ink) return 21;
-  if (ink[3] < 77) return 1;
-  return Math.min(...(behind.length ? behind : [[255, 255, 255]]).map((c) => { const [a, b] = [light(c), light(ink)]; return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); }));
+  return ink[3] < 77 ? 1 : apart(ink, groundOf(el).colors);
+}
+
+/** Every part with words of its own that can be seen, every icon in the color of the letters around it, and how far they stand out. `host` is left out. */
+function wordsOf(host = null) {
+  const found = new Map(), walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walk.nextNode(); node && found.size < 1500; node = walk.nextNode()) {
+    const el = node.parentElement;
+    if (!node.data.trim() || !el || found.has(el) || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(el.tagName) || (host && host.contains(el)) || !el.getClientRects().length) continue;
+    found.set(el, contrastOf(el));
+  }
+  for (const icon of [...document.querySelectorAll('svg')].slice(0, 300)) {
+    if ((host && host.contains(icon)) || !icon.getClientRects().length) continue;
+    const { color } = getComputedStyle(icon);
+    if ([icon, ...icon.querySelectorAll('*')].slice(0, 20).some((s) => { const { stroke, fill } = getComputedStyle(s); return stroke === color || (fill === color && fill !== 'rgb(0, 0, 0)'); })) found.set(icon, contrastOf(icon));
+  }
+  return found;
+}
+/** The exact place of a part, where others share its name. */
+function place(el) {
+  const steps = [];
+  for (let up = el; up && up !== document.body; up = up.parentElement) {
+    if (up.id) { steps.unshift(`#${CSS.escape(up.id)}`); break; }
+    steps.unshift(`${up.tagName.toLowerCase()}:nth-child(${[...up.parentElement.children].indexOf(up) + 1})`);
+  }
+  return steps.join('>');
+}
+/** The same CSS, its rules about `el` or what is in it kept to that one part: a page often gives many parts one name. */
+function narrow(css, el) {
+  const sheet = new CSSStyleSheet(), at = place(el);
+  sheet.replaceSync(css);
+  const walk = (rules) => { for (const rule of rules) {
+    if (!rule.selectorText) { if (rule.cssRules) walk(rule.cssRules); continue; }
+    const parts = selectors(rule.selectorText);
+    if (!parts) continue;
+    rule.selectorText = parts.map(([s, pseudo]) => {
+      const all = [...document.querySelectorAll(s || '*')], here = all.filter((e) => el.contains(e));
+      return `${s}${here.length && here.length < all.length ? `:is(${at},${at} *)` : ''}${pseudo}` || '*';
+    }).join(',');
+  } };
+  walk(sheet.cssRules);
+  return [...sheet.cssRules].map((rule) => rule.cssText).join('\n');
+}
+/** What the page looks like, as one text: the same before and after a change that can't be seen. */
+function looks(host = null) {
+  const props = ['color', 'backgroundColor', 'backgroundImage', 'borderColor', 'borderWidth', 'borderStyle', 'borderRadius', 'boxShadow', 'textShadow', 'outline', 'opacity', 'transform', 'filter', 'fontSize', 'fontFamily', 'fontWeight',
+    'fontStyle', 'textDecoration', 'textTransform', 'letterSpacing', 'textAlign', 'visibility', 'fill', 'stroke', 'content'];
+  const of = (el, pseudo) => { const s = getComputedStyle(el, pseudo); return props.map((p) => s[p]).join(); };
+  const seen = [...document.body.querySelectorAll('*')].filter((el) => !(host && host.contains(el)) && el.localName !== 'wikiware-answers' && el.getClientRects().length).slice(0, 1500);
+  return [document.documentElement, document.body, ...seen].map((el) => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round) + of(el) + of(el, '::before') + of(el, '::after'); }).join('\n');
+}
+const FAINT = 3;
+/** Rules that give letters a readable ink again where a change put a ground behind them that they can't be read on. `before` is wordsOf
+ *  without the change; what was faint then is the page's own business. '' when nothing is wrong. */
+function inksFor(before, host = null) {
+  const name = (el) => `${el.tagName.toLowerCase()}${[...el.classList].slice(0, 4).map((c) => `.${CSS.escape(c)}`).join('')}`;
+  const rules = new Set();
+  for (const [el, now] of wordsOf(host)) {
+    if (now >= FAINT || !(before.get(el) >= FAINT)) continue;
+    const { from, colors } = groundOf(el);
+    const dark = apart([17, 17, 17], colors) >= apart([255, 255, 255], colors), ink = dark ? [17, 17, 17] : [255, 255, 255];
+    const all = `${from && from !== el && from !== document.body && from !== document.documentElement ? `${name(from)} ` : ''}${name(el)}`;
+    const spoils = [...document.querySelectorAll(all)].some((other) => other !== el && apart(ink, groundOf(other).colors) < FAINT);
+    rules.add(`${spoils ? place(el) : all}{color:${dark ? '#111' : '#fff'}}`);
+    if (rules.size >= 40) break;
+  }
+  return [...rules].join('\n');
+}
+
+/** Whether a rule of this CSS is about `el`, or something in it. */
+function reaches(css, el) {
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(css);
+  const about = (rule) => rule.selectorText
+    ? rule.selectorText.split(/,(?![^(]*\))/).some((s) => { try { s = s.replace(/::?(?:before|after|hover|focus|active|focus-visible|focus-within|placeholder|marker|first-letter|first-line)\b/g, '') || '*'; return el.matches(s) || !!el.querySelector(s); } catch { return true; } })
+    : [...(rule.cssRules || [])].some(about);
+  return [...sheet.cssRules].some(about);
 }
 
 /** How well each element that must stay can be seen and used now: before a change and after it, for `lost`. */
@@ -234,4 +317,4 @@ function lost(before, after, { firm = false, scroll = false } = {}) {
   });
 }
 
-export { CONTROLS, safeRules, lineOf, outline, measure, lost, inkOf };
+export { CONTROLS, safeRules, lineOf, outline, measure, lost, inkOf, wordsOf, inksFor, reaches, narrow, looks, groundOf };
