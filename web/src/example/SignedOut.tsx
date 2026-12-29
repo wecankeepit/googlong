@@ -38,6 +38,9 @@ const TRY = ["startup", "ideas", "how to", "work"];
 
 type Order = "longest" | "shortest" | "a to z";
 
+/** The height of .mapClose (index.css). */
+const MAP_CLOSE_PX = 48;
+
 export default function SignedOut({ onSignIn, error }: { onSignIn: () => void; error: string | null }) {
   const { theme, toggleTheme } = useTheme();
   const [words, setWords] = useState("");
@@ -151,7 +154,20 @@ export default function SignedOut({ onSignIn, error }: { onSignIn: () => void; e
       )}
       bottom={(info) => (
         <MeasuredPanel onHeight={follow("B")}>
-          <ExampleMap room={info.room} size={info.size} dragged={mapDragged} natural={autoMapHeight(info.viewport.height)} />
+          {/* On a phone the open map covers the button that opened it, and the round buttons lie over its first lines. */}
+          {info.isMobile && (
+            <div className="mapClose">
+              <button type="button" className="small" onClick={() => shell.current?.toggle("B")}>
+                Close the map
+              </button>
+            </div>
+          )}
+          <ExampleMap
+            room={info.room - (info.isMobile ? MAP_CLOSE_PX : 0)}
+            size={info.size - (info.isMobile ? MAP_CLOSE_PX : 0)}
+            dragged={mapDragged}
+            natural={autoMapHeight(info.viewport.height)}
+          />
         </MeasuredPanel>
       )}
       main={(info) => (

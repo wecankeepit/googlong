@@ -321,6 +321,7 @@ button.shellCircle:focus-visible { outline: 2px solid var(--accent); outline-off
 /* What each area holds. Main's column keeps googlong's 860px reading width, centred, and leaves
    room top and bottom for the two control clusters that sit over its corners. */
 .mainBody { max-width: 860px; margin: 0 auto; padding: 72px 20px 72px; }
+.laned > .mainBody { padding: 4px 16px 12px; }
 .topBody { padding: 12px 20px 14px; }
 .leftBody { display: flex; flex-direction: column; gap: 12px; padding: 14px 12px; }
 .rightBody { padding: 14px 14px 60px; }
@@ -346,6 +347,8 @@ button.shellCircle:focus-visible { outline: 2px solid var(--accent); outline-off
    (DomainMap.tsx). Every tile is --map-tile, one colour in each theme, with --fg text (an audited
    pair); cloned is a facet the reader adds, and its figures are words on the tile and in its name.
    Hover, focus, selected, "N more" and changed-since-cloned are each an edge or a ground, not a fill. */
+/* Only on a phone, on the page for visitors without an account (SignedOut.tsx). */
+.mapClose { height: 48px; display: flex; align-items: center; justify-content: flex-end; padding: 0 16px; }
 .mapIntro { margin: 0; padding: 12px 20px; font-size: 13px; }
 .domainMap { padding: 10px 16px 12px; display: flex; flex-direction: column; gap: 6px; }
 .domainMap p { margin: 0; }

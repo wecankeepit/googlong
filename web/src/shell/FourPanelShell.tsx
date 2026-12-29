@@ -128,6 +128,11 @@ export function FourPanelShell({ left, top, right, bottom, main, topLeftExtra, b
   const { L, T, R, B } = sizes;
   const mainRect = { left: L, top: T, width: Math.max(0, W - L - R), height: Math.max(0, H - T - B) };
 
+  /** On a phone the round controls get a strip of their own above and below the text, which would
+   *  otherwise scroll under them. Not where the panels leave main too little room for that. */
+  const lane = isMobile && mainRect.height >= 240 ? m.tab + 2 * m.inset : 0;
+  const mainBox = { ...mainRect, top: T + lane, height: mainRect.height - 2 * lane };
+
   const panelStyle: Record<Side, React.CSSProperties> = {
     L: { left: 0, top: 0, bottom: 0, width: L },
     T: { left: L, top: 0, right: 0, height: T },
@@ -221,7 +226,7 @@ export function FourPanelShell({ left, top, right, bottom, main, topLeftExtra, b
   return (
     <div ref={rootRef} className="shellRoot">
       {/* main */}
-      <div className="shellMain" style={{ ...mainRect, zIndex: 0 }}>
+      <div className={lane ? "shellMain laned" : "shellMain"} style={{ ...mainBox, zIndex: 0 }}>
         {W > 0 && main(mainInfo)}
       </div>
 
