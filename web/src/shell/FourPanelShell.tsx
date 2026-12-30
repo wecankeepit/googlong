@@ -57,8 +57,9 @@ export function FourPanelShell({ left, top, right, bottom, main, topLeftExtra, b
   }, []);
 
   // The first layout, once: only when the viewport is first known, and never again.
+  // Before the first paint, so that the page isn't seen moving.
   const laidOut = useRef(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (laidOut.current || viewport.width === 0 || !initialOpen) return;
     laidOut.current = true;
     for (const side of initialOpen({ isMobile, viewport })) open(side);
@@ -193,7 +194,7 @@ export function FourPanelShell({ left, top, right, bottom, main, topLeftExtra, b
   };
 
   const renderers: Record<Side, (info: PanelInfo) => ReactNode> = { L: left, T: top, R: right, B: bottom };
-  const names: Record<Side, string> = { L: "left", T: "top", R: "right", B: "bottom" };
+  const names: Record<Side, string> = { L: "past searches", T: "search", R: "answers from several AIs", B: "map" };
 
   const info = (side: Side): PanelInfo => ({
     side,
@@ -211,13 +212,15 @@ export function FourPanelShell({ left, top, right, bottom, main, topLeftExtra, b
     <button
       key={side}
       type="button"
-      aria-label={`${sizes[side] > 0 ? "close" : "open"} ${names[side]} panel`}
+      aria-label={`${sizes[side] > 0 ? "close" : "open"} ${names[side]}`}
       className="shellCircle"
       style={{ touchAction: "none", cursor: isHorizontal(side) ? "col-resize" : "row-resize" }}
       onPointerDown={onPointerDown(side)}
       onPointerMove={onPointerMove}
       onPointerUp={endDrag(true)}
       onPointerCancel={endDrag(false)}
+      // A key or an assistant presses without a pointer.
+      onClick={(e) => { if (e.detail === 0) toggle(side); }}
     >
       {icon(side)}
     </button>
@@ -226,7 +229,7 @@ export function FourPanelShell({ left, top, right, bottom, main, topLeftExtra, b
   return (
     <div ref={rootRef} className="shellRoot">
       {/* main */}
-      <div className={lane ? "shellMain laned" : "shellMain"} style={{ ...mainBox, zIndex: 0 }}>
+      <div role="main" className={lane ? "shellMain laned" : "shellMain"} style={{ ...mainBox, zIndex: 0 }}>
         {W > 0 && main(mainInfo)}
       </div>
 
@@ -236,7 +239,8 @@ export function FourPanelShell({ left, top, right, bottom, main, topLeftExtra, b
           key={side}
           className={`shellPanel shellPanel${side}`}
           style={{ ...panelStyle[side], zIndex: Z[side] }}
-          aria-label={`${names[side]} panel`}
+          role="region"
+          aria-label={names[side]}
           aria-hidden={sizes[side] === 0}
         >
           {sizes[side] > 0 && renderers[side](info(side))}

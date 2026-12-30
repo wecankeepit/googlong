@@ -99,6 +99,9 @@ import {
 } from "./types";
 import { startPromptBox } from "./promptBox.ts";
 
+/** What index.html says, before a search takes the title over. */
+const TITLE = document.title || "googlong";
+
 /** The example for visitors, with its listing: loaded only by who isn't signed in. */
 const SignedOut = lazy(() => import("./example/SignedOut.tsx"));
 
@@ -990,7 +993,7 @@ export default function App() {
 
   // PrintFriendly names its PDF "<hostname>-<document title>", so the query is the filename.
   useEffect(() => {
-    document.title = query || "googlong";
+    document.title = query || TITLE;
   }, [query]);
 
   // A ?cse=1 link turns the mode on regardless of what the last session left in settings.

@@ -73,7 +73,7 @@ export default function SignedOut({ onSignIn, error }: { onSignIn: () => void; e
   /** The map stays closed until asked for, since beside it an ordinary window has room for one result. */
   const about = (
     <>
-      <p>Search for things worth reading, sorted by how long they take to read, watch or hear.</p>
+      <h1 className="lead">Search for things worth reading, sorted by how long they take to read, watch or hear.</h1>
       <p className="muted">This is an example you can try without an account: {ALL.length} essays from paulgraham.com, and a map of that whole site.</p>
       <button type="button" className="small" onClick={() => shell.current?.toggle("B")}>
         Show or hide the map
