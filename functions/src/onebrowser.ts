@@ -1,5 +1,6 @@
 import { Timestamp } from "firebase-admin/firestore";
 import { db } from "./common.js";
+import { visitor } from "./lane.js";
 
 /** Contract §1: the queue lives at onebrowser/v1/requests. */
 const REQUESTS = () => db.collection("onebrowser").doc("v1").collection("requests");
@@ -154,6 +155,7 @@ export async function onebrowserRequest<T>(
   body: Record<string, unknown>,
   timeoutMs: number
 ): Promise<{ envelope: Envelope<T>; stats: RequestStats }> {
+  if (visitor()) throw new OnebrowserError("not_yours", "the home machine is asked for its owner only");
   const id = requestId(route);
   const ref = REQUESTS().doc(id);
   const startedAt = Date.now();

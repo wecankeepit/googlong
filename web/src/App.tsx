@@ -52,6 +52,8 @@ import { AskedPanel } from "./AskedPanel";
 import { EmptyState, MapIntro, Wordmark } from "./ShellParts";
 import { SeatsPanel } from "./SeatsPanel";
 import { DomainPage } from "./DomainPage";
+import { KeysPanel } from "./KeysPanel";
+import { loadKeys, whichLane, type Lane } from "./lane";
 import { domainFromPath } from "./domains";
 import type { DomainRecord } from "./domains";
 import { DomainHistory } from "./DomainSearch";
@@ -1067,6 +1069,24 @@ export default function App() {
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
   }, [openSearch]);
+
+  const [lane, setLane] = useState<Lane | null>(null);
+  const [showKeys, setShowKeys] = useState(false);
+  useEffect(() => {
+    if (!user) return;
+    let gone = false;
+    void whichLane(user.uid).then((l) => {
+      if (gone) return;
+      setLane(l);
+      // Somebody new meets the keys first: without one a search asks two sources.
+      if (l === "visitor" && Object.keys(loadKeys(user.uid)).length === 0) setShowKeys(true);
+    });
+    return () => {
+      gone = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.uid]);
+  const visiting = lane === "visitor";
 
   const refreshUsage = useCallback(() => {
     usageFn().then((r) => setUsage(r.data)).catch(() => {});
@@ -3247,6 +3267,9 @@ export default function App() {
             <button type="button" className="ghost" onClick={clearHistory} disabled={history.length === 0}>
               clear history{history.length ? ` (${history.length})` : ""}
             </button>
+            {visiting && (
+              <button type="button" onClick={() => setShowKeys(true)}>your keys</button>
+            )}
             <button type="button" className="ghost" onClick={() => logOut()}>sign out</button>
           </div>
         )}
@@ -3314,11 +3337,10 @@ export default function App() {
             }}
           >
             <p className="muted">
-              “{picker.input}” — pick how to ask the index and what to ask the panel, or press Enter
-              to accept both.
+              “{picker.input}” — {visiting ? "pick what to search for, or press Enter to accept." : "pick how to ask the index and what to ask the panel, or press Enter to accept both."}
             </p>
             <div className="columnsGrid">
-              {(["left", "right"] as const).map((side) => {
+              {(visiting ? (["left"] as const) : (["left", "right"] as const)).map((side: "left" | "right") => {
                 const items = side === "left" ? picker.left : picker.right;
                 const chosen = side === "left" ? picker.leftPick : picker.rightPick;
                 const on = side === "left" ? picker.leftOn : picker.rightOn;
@@ -3377,7 +3399,7 @@ export default function App() {
                           <span>skip panel search</span>
                           <span className="muted"> — nothing is asked now; “add panel search” is offered beside the results</span>
                         </label>
-                        {on !== "skip" && pickerPanelBox(picker)}
+                        {on !== "skip" && !visiting && pickerPanelBox(picker)}
                       </>
                     )}
                   </fieldset>
@@ -3399,7 +3421,12 @@ export default function App() {
       )}
       right={() => (
         <div className="rightBody">
-          {resp?.key && resp.complete !== false ? (
+          {visiting ? (
+            <p className="muted railNote">
+              The panel asks ChatGPT, Claude and Gemini on somebody's own subscriptions, through a computer at their home. Here that is the owner's, so it is
+              theirs alone. In your own copy of googlong it is yours.
+            </p>
+          ) : resp?.key && resp.complete !== false ? (
             <SeatsPanel key={resp.key} searchKey={resp.key} brief={brief ?? asTyped ?? query} resultUrls={results.map((r) => r.url)} refresh={seatRefresh} autoNote={autoNote} />
           ) : (
             <p className="muted railNote">After a search, the panel can be asked about it here.</p>
@@ -3415,7 +3442,7 @@ export default function App() {
       )}
       bottom={(info) => (
         <MeasuredPanel onHeight={onBottomHeight}>
-          {domainView ? (
+          {domainView && !visiting ? (
             <DomainMap
               key={domainView}
               domain={domainView}
@@ -3435,7 +3462,18 @@ export default function App() {
           )}
         </MeasuredPanel>
       )}
-      main={() => domainView ? (
+      main={() => showKeys && user ? (
+        <div className="mainBody">
+          <KeysPanel uid={user.uid} onClose={() => setShowKeys(false)} onSaved={refreshUsage} onForgotten={() => { setHistory([]); storeHistory([]); setResp(null); }} />
+        </div>
+      ) : domainView && visiting ? (
+        <div className="mainBody">
+          <p className="muted">
+            A page for a whole site lists and stores that site's text, in storage somebody pays for. Here that is the owner's, so it is theirs alone. In your own
+            copy of googlong it is yours. <a href="/">Search the web instead</a>
+          </p>
+        </div>
+      ) : domainView ? (
         <div className="mainBody">
           {domainSearchable && domainQuery && (
             <DomainResults domain={domainView} query={domainQuery} language={settings.language} wpm={settings.wpm} scope={domainQueryScope} />

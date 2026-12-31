@@ -6,8 +6,9 @@ project-specific identifiers removed.
 googlong is a search app for someone who knows how long they have. It asks many sources at once,
 works out **how long each result takes to read, watch or hear**, and lets you sort and filter by that.
 
-Try it: <https://googlong.web.app>. Searching costs money, so only its owner can sign in there.
-Everyone else gets an example that needs no account: essays by reading time, and a map of a whole site.
+Try it: <https://googlong.web.app>. Sign in with Google and add your own keys for the search services; they
+stay in your browser and are sent along with each search, never stored. Without keys there is an example that needs no account:
+essays by reading time, and a map of a whole site.
 
 This is not a maintained open-source project. There is no issue tracker, no PR workflow, and no
 guarantee of updates.
@@ -57,7 +58,11 @@ You need Node.js 22 and a Firebase project on the Blaze plan with Google sign-in
 5. For the prompt row, put `OPENROUTER_SEAL=` and 64 random hexadecimal characters in `functions-wikiware/.env`.
    Visitors then use an AI account of their own.
 6. For domains, create a storage bucket called `domain-corpora-<project number>`.
-7. Run `npm ci` in each of the four folders, then `firebase deploy --only functions` and `firebase deploy --only hosting`.
+7. For visitors with keys of their own, create a second Firestore database called `visitors`
+   (`firebase firestore:databases:create visitors --location=<where yours is>`), and copy your curated lists into it, if you
+   have any, with `functions/scripts/copy-lists.mjs`. What visitors can cost you in a day is `DAILY` in `functions/src/lane.ts`.
+   To let nobody else in, leave the function `visitor` undeployed.
+8. Run `npm ci` in each of the four folders, then `firebase deploy --only functions` and `firebase deploy --only hosting`.
 
 To look at the app without any of that: `cd web && npm ci && npm run dev`.
 

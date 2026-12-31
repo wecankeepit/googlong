@@ -1,0 +1,657 @@
+[
+ {
+  "id": "a001",
+  "date": "2026-09-02",
+  "subject": "human",
+  "text": "The human often looks for long pieces to read, and no search engine lets them say how long. They want one that finds pages and leaves out whatever is too short for the time at hand. That is what everything else here is built around.",
+  "about": [
+   {
+    "part": "what-it-is"
+   },
+   {
+    "part": "times"
+   }
+  ]
+ },
+ {
+  "id": "a002",
+  "date": "2026-09-02",
+  "subject": "human",
+  "text": "Three things count when a source is chosen. It should cover as much of the web as possible, what it returns should fit the question, and it should be quick. How cleverly it orders its results matters less, because here they are put in a new order anyway.",
+  "about": [
+   {
+    "part": "sources"
+   }
+  ]
+ },
+ {
+  "id": "a003",
+  "date": "2026-09-02",
+  "subject": "human",
+  "text": "At first there is only a lower limit. The human names a number of minutes, and shorter results disappear.",
+  "about": [
+   {
+    "part": "time-slider"
+   }
+  ]
+ },
+ {
+  "id": "a004",
+  "date": "2026-09-02",
+  "subject": "human",
+  "text": "To know the length of a page one can fetch it and count the words, or rely on what the search service already knows about it. The human wonders how much slower the first way would make everything.",
+  "about": [
+   {
+    "part": "times"
+   },
+   {
+    "part": "sources"
+   }
+  ]
+ },
+ {
+  "id": "a005",
+  "date": "2026-09-03",
+  "subject": "human",
+  "text": "The snippets that come with search results say little. The human wants two things in their place. Under each result a line should tell where the site comes from and what standing it has today, and a short summary should say what kind of page this is and why one might open it.",
+  "about": [
+   {
+    "part": "results"
+   }
+  ]
+ },
+ {
+  "id": "a006",
+  "date": "2026-09-03",
+  "subject": "human",
+  "text": "It should also be clear beforehand whether a page can be read in full or is closed to those who don’t pay. For a closed page the length has to be guessed.",
+  "about": [
+   {
+    "part": "results"
+   },
+   {
+    "part": "times"
+   }
+  ]
+ },
+ {
+  "id": "a007",
+  "date": "2026-09-03",
+  "subject": "human",
+  "text": "The list is to appear right away. The summaries may take their time and fall into place one after another, each as soon as it is written.",
+  "about": [
+   {
+    "part": "results"
+   }
+  ]
+ },
+ {
+  "id": "a008",
+  "date": "2026-09-04",
+  "subject": "human",
+  "text": "The lower limit gives way to a slider with two handles. It begins with everything that was found and shows the shortest and the longest time among the results. Pulling a handle inward narrows the choice, in steps that are not too fine.",
+  "about": [
+   {
+    "part": "time-slider"
+   }
+  ]
+ },
+ {
+  "id": "a009",
+  "date": "2026-09-04",
+  "subject": "human",
+  "text": "Results outside the chosen range first only turn pale. Whoever wants them gone altogether can hide them.",
+  "about": [
+   {
+    "part": "time-slider"
+   }
+  ]
+ },
+ {
+  "id": "a010",
+  "date": "2026-09-04",
+  "subject": "human",
+  "text": "One source isn’t enough for the human. A large general search engine is to join it, and a small independent one with a taste for unusual pages.",
+  "about": [
+   {
+    "part": "sources"
+   }
+  ]
+ },
+ {
+  "id": "a011",
+  "date": "2026-09-04",
+  "subject": "human",
+  "text": "Whatever the sources return goes into one list, with the longest at the top.",
+  "about": [
+   {
+    "part": "order"
+   }
+  ]
+ },
+ {
+  "id": "a012",
+  "date": "2026-09-04",
+  "subject": "human",
+  "text": "The human has kept a list of sites with good long reading for years. A search should be able to stay within it, and a slider should say how far down the list to go. So that it doesn’t grow old, language models are to help renew it from time to time.",
+  "about": [
+   {
+    "part": "sources"
+   }
+  ]
+ },
+ {
+  "id": "a013",
+  "date": "2026-09-04",
+  "subject": "human",
+  "text": "That slider gets a second handle. Now and then somebody may be in the mood for lighter fare from the lower end of the list.",
+  "about": [
+   {
+    "part": "sources"
+   }
+  ]
+ },
+ {
+  "id": "a014",
+  "date": "2026-09-05",
+  "subject": "human",
+  "text": "Books are added. For a book the author takes the place of the website, and so the line about the background tells of them and not of the publisher. Several editions of the same work should become one result.",
+  "about": [
+   {
+    "part": "sources"
+   },
+   {
+    "part": "results"
+   }
+  ]
+ },
+ {
+  "id": "a015",
+  "date": "2026-09-06",
+  "subject": "human",
+  "text": "Two results give different reading times for the same novel, although both mean the whole book. The human asks how that can be.",
+  "about": [
+   {
+    "part": "times"
+   }
+  ]
+ },
+ {
+  "id": "a016",
+  "date": "2026-09-06",
+  "subject": "human",
+  "text": "Long, in this program, means the time a person needs to take something in. It makes no difference whether they read, watch or listen. An essay, a film and a conversation can therefore stand in one order, wherever they were found.",
+  "about": [
+   {
+    "part": "times"
+   },
+   {
+    "part": "order"
+   }
+  ]
+ },
+ {
+  "id": "a017",
+  "date": "2026-09-06",
+  "subject": "human",
+  "text": "Ordinary search engines don’t look into what is said in podcasts. The human is after a source that searches the spoken words themselves. If there are several, the one with the most recordings is to be preferred, and this holds for every other kind of source too.",
+  "about": [
+   {
+    "part": "sources"
+   }
+  ]
+ },
+ {
+  "id": "a018",
+  "date": "2026-09-06",
+  "subject": "human",
+  "text": "Research papers come next, and with them the holdings of a public archive, where writings survive whose publishers no longer exist. For videos three places are to be searched instead of one.",
+  "about": [
+   {
+    "part": "sources"
+   }
+  ]
+ },
+ {
+  "id": "a019",
+  "date": "2026-09-06",
+  "subject": "human",
+  "text": "There should be a second order beside the one by length, which goes by how well a result fits. Something that several sources have found independently moves up. No source counts for more than another.",
+  "about": [
+   {
+    "part": "order"
+   }
+  ]
+ },
+ {
+  "id": "a020",
+  "date": "2026-09-06",
+  "subject": "human",
+  "text": "Films are to be kept apart from videos, just as books are kept apart from web pages.",
+  "about": [
+   {
+    "part": "sources"
+   }
+  ]
+ },
+ {
+  "id": "a021",
+  "date": "2026-09-07",
+  "subject": "human",
+  "text": "The lists of chosen places become something one can pick from a menu. Others are to follow, drawn from well-known prizes, and the last entry is a list that everyone writes for themselves.",
+  "about": [
+   {
+    "part": "sources"
+   }
+  ]
+ },
+ {
+  "id": "a022",
+  "date": "2026-09-07",
+  "subject": "human",
+  "text": "One search has brought up many pages that have nothing to do with it. The human now expects what they know from ordinary search engines. A page that lacks one of the words has no place in the list. If then nothing is left, the list should stay empty and say so.",
+  "about": [
+   {
+    "part": "search"
+   },
+   {
+    "part": "grading"
+   }
+  ]
+ },
+ {
+  "id": "a023",
+  "date": "2026-09-08",
+  "subject": "human",
+  "text": "Each result gets two short answers under fixed headings. The one says what it is, the other why it fits the question. The second comes from the model that has judged the page.",
+  "about": [
+   {
+    "part": "results"
+   },
+   {
+    "part": "grading"
+   }
+  ]
+ },
+ {
+  "id": "a024",
+  "date": "2026-09-08",
+  "subject": "human",
+  "text": "When a search is limited to chosen places, this is to hold for everything. A kind of source that has no such list yet is then left out entirely.",
+  "about": [
+   {
+    "part": "sources"
+   }
+  ]
+ },
+ {
+  "id": "a025",
+  "date": "2026-09-11",
+  "subject": "human",
+  "text": "Some people type a few words, others a whole question. The human wants every entry to be put into both forms, since an index is best served by words and a language model by a sentence. Sometimes the entry is fine the way it is, and then nothing needs to be changed.",
+  "about": [
+   {
+    "part": "search"
+   }
+  ]
+ },
+ {
+  "id": "a026",
+  "date": "2026-09-11",
+  "subject": "human",
+  "text": "An AI that can look around on the web is also a kind of search engine, provided one asks it for titles and addresses. The human wants to use it as a second way beside the indexes, because it finds other things.",
+  "about": [
+   {
+    "part": "sources"
+   }
+  ]
+ },
+ {
+  "id": "a027",
+  "date": "2026-09-12",
+  "subject": "human",
+  "text": "Reloading the page starts the whole search over again. That mustn’t happen when nothing about the question has changed.",
+  "about": [
+   {
+    "part": "search"
+   }
+  ]
+ },
+ {
+  "id": "a028",
+  "date": "2026-09-12",
+  "subject": "human",
+  "text": "When a great many results receive the best grade, the grade no longer helps. The best of the first round are therefore judged a second time among themselves. In the narrower circle, the human expects, finer differences come to light.",
+  "about": [
+   {
+    "part": "grading"
+   }
+  ]
+ },
+ {
+  "id": "a029",
+  "date": "2026-09-12",
+  "subject": "human",
+  "text": "The judging model isn’t told where a search engine had placed a page. The pages also reach it in mixed order. In this way its opinion remains its own.",
+  "about": [
+   {
+    "part": "grading"
+   }
+  ]
+ },
+ {
+  "id": "a030",
+  "date": "2026-09-12",
+  "subject": "human",
+  "text": "What the AIs find gets a place of its own at the side. It takes longer, and so the panel should appear when there is something to show in it.",
+  "about": [
+   {
+    "part": "panels"
+   }
+  ]
+ },
+ {
+  "id": "a031",
+  "date": "2026-09-14",
+  "subject": "human",
+  "text": "The two grades decide together which ten results stand on the first page, and if they differ, the lower one weighs more. Within a page, however, length has the last word. The first result need not be the best of the ten, only the longest.",
+  "about": [
+   {
+    "part": "grading"
+   },
+   {
+    "part": "order"
+   }
+  ]
+ },
+ {
+  "id": "a032",
+  "date": "2026-09-16",
+  "subject": "human",
+  "text": "The human asks if an earlier search is carried out anew when one opens it again, or if its results have been kept.",
+  "about": [
+   {
+    "part": "results"
+   }
+  ]
+ },
+ {
+  "id": "a033",
+  "date": "2026-09-16",
+  "subject": "human",
+  "text": "Even a short entry can be meant in several ways. The human imagines a small selection before the search begins, with a few readings and a word on how they differ. What was typed is always among them.",
+  "about": [
+   {
+    "part": "search"
+   }
+  ]
+ },
+ {
+  "id": "a034",
+  "date": "2026-11-17",
+  "subject": "human",
+  "text": "The human likes the look of bloomwinnow, a sister project, and wants to have it here too. In the middle are the results, and around them four panels that can be opened and closed. Everything that belongs to asking goes to the top, and what the AIs have found goes to the right.",
+  "about": [
+   {
+    "part": "panels"
+   },
+   {
+    "part": "theme"
+   }
+  ]
+ },
+ {
+  "id": "a035",
+  "date": "2026-11-17",
+  "subject": "human",
+  "text": "Up to now the program has searched the whole web. From now on one should also be able to write the name of a single website behind its address and search only there. If nobody has collected that site yet, the page offers to do it.",
+  "about": [
+   {
+    "part": "corpora"
+   }
+  ]
+ },
+ {
+  "id": "a036",
+  "date": "2026-11-17",
+  "subject": "human",
+  "text": "The copies are not to be fetched from the websites themselves. Two public archives have already visited most of them, and the human wants to draw on what is stored there.",
+  "about": [
+   {
+    "part": "corpora"
+   }
+  ]
+ },
+ {
+  "id": "a037",
+  "date": "2026-11-17",
+  "subject": "human",
+  "text": "Searching by keywords only finds what has been put in the same words. For a single site a language model could read every page instead and judge whether it answers the question. That is only possible if a great many pages are read at once.",
+  "about": [
+   {
+    "part": "corpora"
+   }
+  ]
+ },
+ {
+  "id": "a038",
+  "date": "2026-11-18",
+  "subject": "human",
+  "text": "The panel at the bottom was meant for conversation. The human changes their mind and gives it to a map which shows what a website consists of.",
+  "about": [
+   {
+    "part": "panels"
+   },
+   {
+    "part": "map"
+   }
+  ]
+ },
+ {
+  "id": "a039",
+  "date": "2026-11-18",
+  "subject": "human",
+  "text": "How much of a site is there, and how much of it has already been copied? Both numbers are to be kept, since only together do they show how far the work has come.",
+  "about": [
+   {
+    "part": "corpora"
+   }
+  ]
+ },
+ {
+  "id": "a040",
+  "date": "2026-11-23",
+  "subject": "human",
+  "text": "Earlier searches and their results should be available on every device, and quickly.",
+  "about": [
+   {
+    "part": "search"
+   }
+  ]
+ },
+ {
+  "id": "a041",
+  "date": "2026-11-23",
+  "subject": "human",
+  "text": "An older experiment of the human’s had a better way of naming the areas of the map and of selecting them. It is to serve as the model.",
+  "about": [
+   {
+    "part": "map"
+   }
+  ]
+ },
+ {
+  "id": "a042",
+  "date": "2026-11-24",
+  "subject": "human",
+  "text": "At the heart of the map is a double freedom. One chooses by what the files are grouped, and within the groups by what they are grouped again. And one chooses what the size of an area stands for, for example the number of files, the amount of text or the age.",
+  "about": [
+   {
+    "part": "map"
+   }
+  ]
+ },
+ {
+  "id": "a043",
+  "date": "2026-11-24",
+  "subject": "human",
+  "text": "The human compares it to a file manager for whole websites, one that thinks like a database and not in fixed folders.",
+  "about": [
+   {
+    "part": "map"
+   }
+  ]
+ },
+ {
+  "id": "a044",
+  "date": "2026-11-24",
+  "subject": "human",
+  "text": "The groupings are to lie above the map as small labels that one can push into another order. Some of them have levels of their own, as a date has years and months.",
+  "about": [
+   {
+    "part": "map"
+   }
+  ]
+ },
+ {
+  "id": "a045",
+  "date": "2026-11-24",
+  "subject": "human",
+  "text": "The areas had different colors, depending on how much of them was copied already. The human prefers a single color throughout. Whether something has been copied becomes one more way of grouping.",
+  "about": [
+   {
+    "part": "map"
+   }
+  ]
+ },
+ {
+  "id": "a046",
+  "date": "2026-11-24",
+  "subject": "human",
+  "text": "The whole map should always be in view. If one makes the panel taller or lower, the map is drawn anew in the space it has.",
+  "about": [
+   {
+    "part": "map"
+   },
+   {
+    "part": "panels"
+   }
+  ]
+ },
+ {
+  "id": "a047",
+  "date": "2026-11-25",
+  "subject": "human",
+  "text": "An average for a whole class of things says little about a single one. The human expects a better figure if every result is looked into separately, with everything that can be found out about it.",
+  "about": [
+   {
+    "part": "times"
+   }
+  ]
+ },
+ {
+  "id": "a048",
+  "date": "2026-11-25",
+  "subject": "human",
+  "text": "What the large search companies have gathered by reading the public web ought to belong to everyone, in the human’s opinion. Archives have done much to make up for this. What is lacking is an order in which programs can also find their way, and here this project wants to contribute, one website at a time.",
+  "about": [
+   {
+    "part": "corpora"
+   }
+  ]
+ },
+ {
+  "id": "a049",
+  "date": "2026-11-25",
+  "subject": "human",
+  "text": "Results whose length could not be measured used to stand in a group of their own. If each one gets a careful estimate, this group is no longer needed and everything fits into one order.",
+  "about": [
+   {
+    "part": "order"
+   },
+   {
+    "part": "times"
+   }
+  ]
+ },
+ {
+  "id": "a050",
+  "date": "2026-11-30",
+  "subject": "human",
+  "text": "A collected site is searched by keywords at first, as in any ordinary search engine. It costs nothing, and if that is enough, nothing more needs to be done.",
+  "about": [
+   {
+    "part": "corpora"
+   }
+  ]
+ },
+ {
+  "id": "a051",
+  "date": "2026-12-02",
+  "subject": "human",
+  "text": "People aren’t the only ones who should be able to use such a collection. Websites once learned to serve small screens as well as large ones, and the human believes that they will now learn to serve AI agents in the same way.",
+  "about": [
+   {
+    "part": "corpora"
+   }
+  ]
+ },
+ {
+  "id": "a052",
+  "date": "2026-12-22",
+  "subject": "human",
+  "text": "Whatever is worked out with one website must be valid for any other. The human doesn’t want a tool made to fit a single case.",
+  "about": [
+   {
+    "part": "corpora"
+   }
+  ]
+ },
+ {
+  "id": "a053",
+  "date": "2026-12-23",
+  "subject": "human",
+  "text": "The great public archive on the internet is to be searched directly as well, with all its texts, recordings and films.",
+  "about": [
+   {
+    "part": "sources"
+   }
+  ]
+ },
+ {
+  "id": "a054",
+  "date": "2026-12-24",
+  "subject": "human",
+  "text": "Government websites are preserved at every change of term. The human sees in this a third archive from which such sites can be collected.",
+  "about": [
+   {
+    "part": "corpora"
+   }
+  ]
+ },
+ {
+  "id": "a055",
+  "date": "2026-12-24",
+  "subject": "human",
+  "text": "On the page of a single website the search field sat above the panel at the top. It belongs inside, the human says, or else the division into four panels makes no sense.",
+  "about": [
+   {
+    "part": "panels"
+   },
+   {
+    "part": "search"
+   }
+  ]
+ },
+ {
+  "id": "a056",
+  "date": "2026-12-24",
+  "subject": "human",
+  "text": "New models have appeared that do nothing but decide. The human wants to know whether the search in which a model reads every page can be rebuilt around them.",
+  "about": [
+   {
+    "part": "corpora"
+   }
+  ]
+ }
+]

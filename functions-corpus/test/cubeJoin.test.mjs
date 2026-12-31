@@ -209,6 +209,15 @@ await t("the two cloners ask for one join a domain a window: the same task name 
   assert.ok(src.includes("const windowS = 15 * 60;") && CUBE_JOIN_WINDOW_S === 15 * 60);
 });
 
+await t("while a run goes on its map is redrawn four times a day at most; its end asks in the short window", async () => {
+  const { cubeJoinTaskId, CUBE_JOIN_RUNNING_WINDOW_S: S } = await import("../lib/corpusCubeJoin.js");
+  const day = Array.from({ length: 96 }, (_, i) => cubeJoinTaskId("www.fda.gov", i * 15 * 60_000, S));
+  assert.equal(new Set(day).size, 4);
+  assert.notEqual(cubeJoinTaskId("www.fda.gov", 1_798_700_000_000, S), cubeJoinTaskId("www.fda.gov", 1_798_700_000_000));
+  const src = readFileSync(new URL("../src/clone/cloud.ts", import.meta.url), "utf8");
+  assert.ok(src.includes('if ("finished" in res && r.version) await enqueueCubeJoin(domain);'));
+});
+
 if (failures) {
   console.error(`\n${failures} failing`);
   process.exit(1);

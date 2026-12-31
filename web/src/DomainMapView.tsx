@@ -45,6 +45,12 @@ import type { Scope } from "./scope.ts";
 export const HINT =
   "Click a tile to select it; click it again to widen to its group. Shift- or Cmd-click, or multiselect, adds and removes; dragging across tiles selects them. Double-click or Enter zooms in (a single page opens).";
 
+/** The same on a touch screen, which has no Shift, Cmd or Enter. */
+export const TOUCH_HINT =
+  "Tap a tile to select it; tap it again to widen to its group. With multiselect on, a tap adds or removes, and dragging across tiles adds them. A double tap zooms in (a single page opens).";
+
+const onTouch = () => matchMedia("(hover: none) and (pointer: coarse)").matches;
+
 /** How far the pointer must move before a press is a drag rather than a click (a finger wobbles more than a mouse). */
 const DRAG_PX = 6;
 /** How long after a drag ends its release is not also a click. */
@@ -353,7 +359,7 @@ export function DomainMapView(props: DomainMapViewProps) {
           inside its own box (a finger can scroll it) instead of growing. */}
       <div className="mapReserve" data-testid="mapReserve">
       <p className="mapDetail" aria-live="polite">
-        {said ?? detail ?? HINT}
+        {said ?? detail ?? (onTouch() ? TOUCH_HINT : HINT)}
         {layout && layout.notShown > 0 && (
           <span className="muted">
             {" "}

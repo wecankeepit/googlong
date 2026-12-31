@@ -5,11 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "story": "node ../functions-wikiware/wikiware/story.js ../annotations.json story.parts.json public/story.json",
+    "build": "npm run story && tsc -b && vite build",
     "typecheck": "tsc -b",
     "lint": "oxlint --deny-warnings",
     "preview": "vite preview",
-    "test": "oxlint --deny-warnings && node test/order.test.mjs && node test/lengthEstimate.test.mjs && node test/backstory.test.mjs && node test/snippet.test.mjs && node test/thumbnail.test.mjs && node test/curated.test.mjs && node test/tiers.test.mjs && node test/title.test.mjs && node test/exa.test.mjs && node test/derivation.test.mjs && node test/status.test.mjs && node test/pages.test.mjs && node test/asked.test.mjs && node test/resources.test.mjs && node test/domains.test.mjs && node test/domainSearch.test.mjs && node test/derived.test.mjs && node test/contrast.test.mjs && node test/treemap.test.mjs && node test/fitText.test.mjs && node test/scope.test.mjs && node test/domainMap.test.mjs && node test/facetView.test.mjs && node test/visits.test.mjs && node test/cloneEstimate.test.mjs && node test/keywordSearch.test.mjs && node test/tabSearch.test.mjs && node test/shellLayout.test.mjs && node test/example.test.mjs"
+    "test": "oxlint --deny-warnings && node test/order.test.mjs && node test/lengthEstimate.test.mjs && node test/backstory.test.mjs && node test/snippet.test.mjs && node test/thumbnail.test.mjs && node test/curated.test.mjs && node test/tiers.test.mjs && node test/title.test.mjs && node test/exa.test.mjs && node test/derivation.test.mjs && node test/status.test.mjs && node test/pages.test.mjs && node test/asked.test.mjs && node test/resources.test.mjs && node test/domains.test.mjs && node test/domainSearch.test.mjs && node test/derived.test.mjs && node test/contrast.test.mjs && node test/treemap.test.mjs && node test/fitText.test.mjs && node test/scope.test.mjs && node test/domainMap.test.mjs && node test/facetView.test.mjs && node test/visits.test.mjs && node test/cloneEstimate.test.mjs && node test/keywordSearch.test.mjs && node test/tabSearch.test.mjs && node test/shellLayout.test.mjs && node test/example.test.mjs && node test/lane.test.mjs"
   },
   "dependencies": {
     "firebase": "^12.18.0",

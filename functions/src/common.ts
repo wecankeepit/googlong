@@ -2,11 +2,16 @@ import { HttpsError } from "firebase-functions/v2/https";
 import { getApps, initializeApp } from "firebase-admin/app";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { createHash } from "node:crypto";
+import { isVisitorLane, partitioned, quietConsole, VISITOR_DB } from "./lane.js";
 
 // Guarded so a script can initialise the default app first (with its own options) and then import this.
 if (!getApps().length) initializeApp();
-export const db = getFirestore();
-db.settings({ ignoreUndefinedProperties: true });
+/** The whole of this lane's database. Only the visitors' door (`visitor` in index.ts) and a hold kept for everybody use it by name. */
+export const wholeDb = isVisitorLane() ? getFirestore(VISITOR_DB) : getFirestore();
+wholeDb.settings({ ignoreUndefinedProperties: true });
+/** What all the code reads and writes: in the visitors' lane, the visitor's own part of that lane's database (lane.ts). */
+export const db = isVisitorLane() ? partitioned(wholeDb) : wholeDb;
+if (isVisitorLane()) quietConsole(console);
 
 export const ALLOWED_EMAILS = new Set(["you@example.com"]);
 /**

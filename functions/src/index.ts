@@ -9,10 +9,12 @@ import {
   keyPresent,
   monthKey,
   normalizeUrl,
-  requireAllowed,
+  requireAllowed as requireOwner,
   sha1,
   snippetOf,
+  wholeDb,
 } from "./common.js";
+import { asVisitor, isVisitorLane, ofCaller, overLimit, readKeys, visitor, withoutKeys, ALL_SPENT, busyMeter } from "./lane.js";
 import { exaSearch } from "./adapters/exa.js";
 import { serperSearch, serperSiteSearch } from "./adapters/serper.js";
 import { marginaliaSearch, marginaliaSiteSearch } from "./adapters/marginalia.js";
@@ -26,7 +28,7 @@ import { programRuntime, tvNewsSearch } from "./adapters/tvnews.js";
 import { archiveQueries, archiveSearch, ArchiveHeld, type ArchiveDeps } from "./adapters/archive.js";
 import { filmSearch } from "./adapters/film.js";
 import { filmFactByImdb, filmRuntimeMinutes } from "./wikidata.js";
-import { pacedNet, realClock, type HitFields } from "./lengthLookup.js";
+import { openAlexKeyFrom, pacedNet, realClock, type HitFields } from "./lengthLookup.js";
 import { estimateLength as estimateLengthFor, firestoreLengths, singleFile, withDeadline, type LengthAnswer } from "./lengths.js";
 import {
   obEngine,
@@ -145,16 +147,22 @@ import {
   type PageSummary,
 } from "./enrich.js";
 
-const EXA_API_KEY = defineSecret("EXA_API_KEY");
-const GEMINI_API_KEY = defineSecret("GEMINI_API_KEY");
-const SERPER_API_KEY = defineSecret("SERPER_API_KEY");
-const MARGINALIA_API_KEY = defineSecret("MARGINALIA_API_KEY");
-const BOOKS_API_KEY = defineSecret("BOOKS_API_KEY");
-const FILMOT_RAPIDAPI_KEY = defineSecret("FILMOT_RAPIDAPI_KEY");
-const YOUTUBE_API_KEY = defineSecret("YOUTUBE_API_KEY");
-const VIMEO_ACCESS_TOKEN = defineSecret("VIMEO_ACCESS_TOKEN");
+const EXA_API_KEY = ofCaller(defineSecret("EXA_API_KEY"));
+const GEMINI_API_KEY = ofCaller(defineSecret("GEMINI_API_KEY"));
+const SERPER_API_KEY = ofCaller(defineSecret("SERPER_API_KEY"));
+const MARGINALIA_API_KEY = ofCaller(defineSecret("MARGINALIA_API_KEY"));
+const BOOKS_API_KEY = ofCaller(defineSecret("BOOKS_API_KEY"));
+const FILMOT_RAPIDAPI_KEY = ofCaller(defineSecret("FILMOT_RAPIDAPI_KEY"));
+const YOUTUBE_API_KEY = ofCaller(defineSecret("YOUTUBE_API_KEY"));
+const VIMEO_ACCESS_TOKEN = ofCaller(defineSecret("VIMEO_ACCESS_TOKEN"));
 /** Read through `openAlexAuth` (lengthLookup.ts), by every function that asks OpenAlex: search, measure, estimateLength. */
-const OPENALEX_API_KEY = defineSecret("OPENALEX_API_KEY");
+const OPENALEX_API_KEY = ofCaller(defineSecret("OPENALEX_API_KEY"));
+if (isVisitorLane()) openAlexKeyFrom(() => OPENALEX_API_KEY.value());
+
+function requireAllowed(email: string | undefined, verified: boolean | undefined) {
+  if (visitor()) return;
+  requireOwner(email, verified);
+}
 
 const SEARCH_TTL_MS = 24 * 60 * 60 * 1000;
 // Bump when the shape of a cached search response changes.
@@ -530,8 +538,8 @@ function availableSources(): Record<SourceName, boolean> {
     video: keyPresent(SERPER_API_KEY.value()),
     scholar: keyPresent(SERPER_API_KEY.value()),
     // The queue needs no key: the mini holds its own credential (contract §1).
-    ia_scholar: true,
-    podcast: true,
+    ia_scholar: !visitor(),
+    podcast: !visitor(),
     captions: keyPresent(FILMOT_RAPIDAPI_KEY.value()),
     // GDELT needs no key.
     tv: true,
@@ -556,7 +564,7 @@ function normalize(req: SearchRequest) {
   const asked = Array.isArray(req.sources) && req.sources.length ? req.sources : null;
   // An opt-in source is never in `params`: it is asked beside them (`SearchRequest.archive`), so it
   // cannot change which stored search this is.
-  const sources = SOURCE_ORDER.filter((s) => !OPT_IN_SOURCES.includes(s) && (asked ? asked.includes(s) : avail[s]));
+  const sources = SOURCE_ORDER.filter((s) => !OPT_IN_SOURCES.includes(s) && (asked ? asked.includes(s) && (!visitor() || avail[s]) : avail[s]));
   const cse =
     req.cse && Number.isFinite(req.cse.min) && Number.isFinite(req.cse.max)
       ? { min: Number(req.cse.min), max: Number(req.cse.max) }
@@ -586,7 +594,7 @@ function normalize(req: SearchRequest) {
     printType: typeof req.books?.printType === "string" ? req.books.printType : "all",
     lang: (req.books?.lang ?? "en").slice(0, 2).toLowerCase() || "en",
   };
-  const via = req.via === "serper" ? ("serper" as const) : ("onebrowser" as const);
+  const via = req.via === "serper" || visitor() ? ("serper" as const) : ("onebrowser" as const);
   const e = req.videoEngines ?? {};
   const videoEngines = {
     google: e.google !== false,
@@ -1745,7 +1753,7 @@ async function runSources(
     } catch (e) {
       const until = askAgainAt(e);
       if (until !== null) onebrowserRetryAfter[src] = until;
-      status[src] = `error: ${e instanceof Error ? e.message : String(e)}`.slice(0, 200);
+      status[src] = `error: ${withoutKeys(e instanceof Error ? e.message : String(e))}`.slice(0, 200);
       runs[src].code = errorCode(e);
       console.error(`source ${src} failed`, e);
     }
@@ -2158,11 +2166,11 @@ const archiveDeps: ArchiveDeps = {
   now: Date.now,
   lengths: firestoreLengths,
   readHold: async () => {
-    const until = (await db.collection("usage").doc("archive").get()).data()?.holdUntil;
+    const until = (await wholeDb.collection("usage").doc("archive").get()).data()?.holdUntil;
     return typeof until === "number" ? until : null;
   },
   writeHold: async (holdUntil) => {
-    await db.collection("usage").doc("archive").set({ holdUntil }, { merge: true });
+    await wholeDb.collection("usage").doc("archive").set({ holdUntil }, { merge: true });
   },
 };
 
@@ -3701,7 +3709,7 @@ export const grade = onCall<GradeRequest, Promise<GradeResponse>>(
       run = await gradeAll(query, lang, candidates, GEMINI_API_KEY.value(), { shuffle: key });
     } catch (e) {
       // A failed stage is a fact about the search: written, then rethrown unchanged.
-      const msg = e instanceof Error ? e.message : String(e);
+      const msg = withoutKeys(e instanceof Error ? e.message : String(e));
       const code = errorCode(e);
       const ev = stageEvent(data, stageAt, Date.now(), { stage: "grade", outcome: "failed", returned: candidates.length, reason: msg.slice(0, 160), ...(code ? { status: code } : {}) });
       if (ev) await ref.update({ traceStages: FieldValue.arrayUnion(ev) }).catch((w) => console.warn("grade trace write failed", w));
@@ -4070,7 +4078,7 @@ export const round2 = onCall<Round2Request, Promise<Round2Response>>(
     try {
       run = await gradeRound2(query, lang, cards, GEMINI_API_KEY.value());
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
+      const msg = withoutKeys(e instanceof Error ? e.message : String(e));
       const code = errorCode(e);
       await recordStage({ stage: "round2", outcome: "failed", returned: cards.length, calls: prepassCalls, reason: msg.slice(0, 160), ...(code ? { status: code } : {}) });
       throw e;
@@ -5079,3 +5087,85 @@ export const duoRetry = onCall<DuoStatusRequest, Promise<{ requeued: boolean; re
     });
   }
 );
+
+// ---------- everybody's own keys ----------
+
+/** What a visitor may ask for, by the name the page knows it by. Not here: the panel, whole domains and the home machine (PLAN says why). */
+const FOR_VISITORS = { search, estimateLength, measure, enrich, grade, derive, round2, ambiguity, columns, saveCseSet, history, pageText, traceAppend, usage };
+type VisitorOp = keyof typeof FOR_VISITORS;
+
+interface VisitorRequest {
+  op: string;
+  data?: unknown;
+  /** The visitor's own keys, from their browser. Held for this call only (lane.ts). */
+  keys?: unknown;
+}
+
+/** Calls today by person, in this instance's memory: a page makes dozens at once, too many for one document to count. */
+const callsToday = { day: "", by: new Map<string, number>() };
+
+/** Counts this call against the day (`DAILY`, lane.ts): searches in the database, for the person and for everybody. */
+async function countCall(uid: string, isSearch: boolean) {
+  const day = new Date().toISOString().slice(0, 10);
+  if (callsToday.day !== day) {
+    callsToday.day = day;
+    callsToday.by.clear();
+  }
+  const calls = callsToday.by.get(uid) ?? 0;
+  callsToday.by.set(uid, calls + 1);
+  const refuse = (why: string | null) => {
+    if (why) throw new HttpsError("resource-exhausted", why);
+  };
+  if (!isSearch) return refuse(overLimit({ call: calls }, {}));
+  const refs = [wholeDb.collection("limits").doc(`${day}_${uid}`), wholeDb.collection("limits").doc(day)];
+  refuse(
+    await wholeDb.runTransaction(async (tx) => {
+      const [mine, all] = (await tx.getAll(...refs)).map((s) => (s.data()?.search as number) ?? 0);
+      const why = overLimit({ call: calls, search: mine }, { search: all });
+      if (!why) for (const r of refs) tx.set(r, { search: FieldValue.increment(1), expireAt: new Date(Date.now() + 3 * 86_400_000) }, { merge: true });
+      return why;
+    })
+  );
+}
+
+/** What all the instances have worked today, counted in the visitors' database. */
+const atWork = busyMeter(async (seconds) => {
+  const ref = wholeDb.collection("limits").doc(new Date().toISOString().slice(0, 10));
+  await ref.set({ seconds: FieldValue.increment(seconds), expireAt: new Date(Date.now() + 3 * 86_400_000) }, { merge: true });
+  return ((await ref.get()).data()?.seconds as number) ?? 0;
+});
+
+const visitorDoor = onCall<VisitorRequest, Promise<unknown>, SearchChunk>(
+  { region: REGION, timeoutSeconds: 120, heartbeatSeconds: 4, memory: "1GiB", cpu: 1, concurrency: 20, maxInstances: 2 },
+  async (request, stream) => {
+    const uid = request.auth?.uid;
+    const { email, email_verified: verified } = request.auth?.token ?? {};
+    if (!uid || !email || !verified) throw new HttpsError("unauthenticated", "Sign in with Google first.");
+    const op = typeof request.data?.op === "string" ? request.data.op : "";
+    if (op === "who") {
+      try {
+        requireOwner(email, verified);
+        return { owner: true };
+      } catch {
+        return { owner: false };
+      }
+    }
+    if (!isVisitorLane()) throw new HttpsError("failed-precondition", "This function runs under the name visitor only.");
+    if (op === "forget") {
+      await wholeDb.recursiveDelete(wholeDb.collection("visitors").doc(uid));
+      return { forgotten: true };
+    }
+    if (!Object.hasOwn(FOR_VISITORS, op)) throw new HttpsError("permission-denied", "Only the owner of this copy can use that. In your own copy it is yours.");
+    const handler = FOR_VISITORS[op as VisitorOp] as unknown as { run(r: unknown, s?: unknown): Promise<unknown> };
+    // The handler is given the call it would have had, without the keys.
+    const { keys, data } = request.data;
+    return atWork.run(
+      () => new HttpsError("resource-exhausted", ALL_SPENT),
+      async () => {
+        await countCall(uid, op === "search");
+        return asVisitor({ uid, keys: readKeys(keys) }, () => handler.run({ ...request, data: data ?? {} }, stream));
+      }
+    );
+  }
+);
+export { visitorDoor as visitor };

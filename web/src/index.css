@@ -94,6 +94,13 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1
 .settings label { display: flex; flex-direction: column; gap: 3px; }
 .settings input, .settings select { width: 110px; padding: 4px 8px; font-size: 13px; }
 .grow { flex: 1; }
+/* A visitor's own keys (KeysPanel.tsx). */
+.keys { max-width: 640px; margin: 0 auto; padding: 16px 0 32px; font-size: 14px; line-height: 1.5; }
+.keys h2 { font-size: 20px; margin: 0 0 8px; }
+.keys ul { list-style: none; margin: 16px 0; padding: 0; display: grid; gap: 12px; }
+.keyrow { display: flex; gap: 12px; align-items: center; margin-top: 4px; }
+.keyrow input { flex: 1; min-width: 0; }
+.keysActions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
 .right { text-align: right; }
 
 .results { list-style: none; margin: 0; padding: 0; }

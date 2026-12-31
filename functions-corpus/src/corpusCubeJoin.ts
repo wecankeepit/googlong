@@ -8,8 +8,9 @@
  * of the version its cubes carry, and the map says so (facets/answer.ts `cloneAsOf`).
  *
  * **Coalesced.** A long run publishes many times (a part every 10,000 documents, one a mini job), so
- * the task is named for the domain and a 15-minute window and runs at its end: at most one join a
- * domain a window, and it joins the version current when it runs, not the one that asked.
+ * the task is named for the domain and a window and runs at its end: at most one join a domain a
+ * window (six hours while a run goes on, 15 minutes once it has ended), and it joins the version
+ * current when it runs, not the one that asked.
  *
  * **Only where it is drawn from.** A listing small enough for its URL list (`archive.urlsFile` true)
  * is mapped by domainFacets, which joins the clone itself; nothing is done for it.
@@ -25,20 +26,25 @@ import { ensureApp } from "./app.js";
 export const CUBE_JOIN_FUNCTION = "corpusCubeJoin";
 /** The coalescing window, in seconds. */
 export const CUBE_JOIN_WINDOW_S = 15 * 60;
+/**
+ * The window while a run is still going: six hours. In December 2026 a join every quarter of an hour of fda.gov's runs was 130 joins, $2.22 of
+ * list price, and each redrew the map only for the next to redraw it. A run's end asks in the short window, so its map is as soon as before.
+ */
+export const CUBE_JOIN_RUNNING_WINDOW_S = 6 * 60 * 60;
 
 /** The task's name for a domain now: one a window. */
-export function cubeJoinTaskId(domain: string, now = Date.now()): string {
-  return `cubejoin-${domain.replace(/[^a-z0-9-]/g, "-")}-${Math.floor(now / (CUBE_JOIN_WINDOW_S * 1000))}`;
+export function cubeJoinTaskId(domain: string, now = Date.now(), windowS = CUBE_JOIN_WINDOW_S): string {
+  return `cubejoin-${domain.replace(/[^a-z0-9-]/g, "-")}-${Math.floor(now / (windowS * 1000))}`;
 }
 
 /** Ask for a join at the end of this window; a second ask in the window is the same task. Never throws. */
-export async function enqueueCubeJoin(domain: string, now = Date.now()): Promise<"asked" | "already" | "failed"> {
+export async function enqueueCubeJoin(domain: string, now = Date.now(), windowS = CUBE_JOIN_WINDOW_S): Promise<"asked" | "already" | "failed"> {
   try {
     const { getFunctions } = await import("firebase-admin/functions");
-    const wait = CUBE_JOIN_WINDOW_S - Math.floor((now / 1000) % CUBE_JOIN_WINDOW_S);
+    const wait = windowS - Math.floor((now / 1000) % windowS);
     await getFunctions()
       .taskQueue(`locations/us-central1/functions/${CUBE_JOIN_FUNCTION}`)
-      .enqueue({ domain }, { id: cubeJoinTaskId(domain, now), scheduleDelaySeconds: wait, dispatchDeadlineSeconds: 1_800 });
+      .enqueue({ domain }, { id: cubeJoinTaskId(domain, now, windowS), scheduleDelaySeconds: wait, dispatchDeadlineSeconds: 1_800 });
     return "asked";
   } catch (e) {
     if ((e as { code?: string }).code === "functions/task-already-exists") return "already";

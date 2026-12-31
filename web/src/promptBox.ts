@@ -17,6 +17,7 @@ export function startPromptBox(own: boolean) {
     server: "https://us-central1-your-project-id.cloudfunctions.net/wikiware",
     room: "site",
     answers: ".shellMain",
+    story: "/story.json",
     words,
     watch: { words },
     // What spends money or an AI plan, what asks for a decision, and what went wrong: no change may hide or fake these.

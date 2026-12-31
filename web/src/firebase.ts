@@ -1,6 +1,7 @@
 import { initializeApp } from "firebase/app";
 import { getAuth, GoogleAuthProvider, signInWithCustomToken, signInWithPopup, signOut } from "firebase/auth";
-import { getFunctions, httpsCallable } from "firebase/functions";
+import { getFunctions, httpsCallable as callableOf } from "firebase/functions";
+import { visitorCalls } from "./lane.ts";
 import type { TraceEvent } from "./trace.ts";
 import type { SeatCatalog, SeatChoice, SeatRun, SeatSiteStatus } from "./seats.ts";
 import type { DomainRecord } from "./domains.ts";
@@ -51,6 +52,8 @@ export const customTokenSignIn: Promise<unknown> | null = (() => {
 })();
 
 const functions = getFunctions(app, "us-central1");
+
+const httpsCallable = visitorCalls(callableOf, () => auth.currentUser?.uid ?? null);
 
 export const searchFn = httpsCallable<SearchRequest, SearchResponse>(functions, "search");
 /**

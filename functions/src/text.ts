@@ -10,6 +10,7 @@ import {
   sha1,
   textForStorage,
 } from "./common.js";
+import { fetchNamed } from "./lane.js";
 import { exaPost, isExaTruncated } from "./adapters/exa.js";
 
 const BROWSER_UA =
@@ -188,7 +189,7 @@ async function readCapped(res: Response): Promise<string> {
 /** Fetch the page ourselves and run Readability. Returns null for PDFs, errors and thin pages. */
 async function fetchAndExtract(url: string): Promise<string | null> {
   if (looksLikePdf(url, null)) return null;
-  const res = await fetch(url, {
+  const res = await fetchNamed(url, {
     headers: { "user-agent": BROWSER_UA, accept: "text/html,application/xhtml+xml" },
     redirect: "follow",
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),

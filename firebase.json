@@ -37,8 +37,8 @@
       "runtime": "nodejs22"
     }
   ],
-  "firestore": {
-    "rules": "firestore.rules",
-    "indexes": "firestore.indexes.json"
-  }
+  "firestore": [
+    { "database": "(default)", "rules": "firestore.rules", "indexes": "firestore.indexes.json" },
+    { "database": "visitors", "rules": "firestore.rules", "indexes": "firestore.indexes.json" }
+  ]
 }

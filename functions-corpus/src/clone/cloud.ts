@@ -20,7 +20,7 @@ import { checkStart } from "./start.js";
 import { newRun, sentenceOf, step, type CorpusRun, type FetchAnswer, type JobStates, type RunDeps } from "./run.js";
 import type { CcItem, Selection, WbItem } from "./plan.js";
 import { firestoreJobStore, newJob, replayNeedsOcr, type ArchiveJob, type FirestoreLike } from "../archive/jobs.js";
-import { enqueueCubeJoin } from "../corpusCubeJoin.js";
+import { CUBE_JOIN_RUNNING_WINDOW_S, enqueueCubeJoin } from "../corpusCubeJoin.js";
 import { enqueueIndex } from "../corpusIndex.js";
 import { ccReaderRole, readerCreds, readViaAws, type ReaderAnswer } from "./ccAws.js";
 import { readCollectionRecord } from "./captures.js";
@@ -313,7 +313,7 @@ export async function publishPart(db: FirebaseFirestore.Firestore, domain: strin
   });
   if (home) return meta.version;
   // The large map's cubes carry the clone after a join (PLAN, "Step 4c"); asking never fails a publish.
-  await enqueueCubeJoin(domain);
+  await enqueueCubeJoin(domain, Date.now(), CUBE_JOIN_RUNNING_WINDOW_S);
   // The full-text index, segments at publish and merged in tiers (PLAN, "Step 6c"); asking never fails a publish.
   await enqueueIndex(domain);
   return meta.version;
@@ -444,10 +444,11 @@ export async function startChecked(
 /**
  * One step of a corpus run. 4 GiB: a part of `PART_DOCS` pages is assembled in memory to publish, as
  * the default cloner's is; the estimate, when the run plans for itself, reads the listing's files.
+ * One processor: a step mostly waits for downloads. On December 2026's busiest days it used a tenth of two, and 41% of them at most.
  * Its own lease on the run (`leaseUntil`) keeps a duplicate dispatch from running the same step twice.
  */
 export const corpusCloneWorker = onTaskDispatched(
-  { region: "us-central1", memory: "4GiB", cpu: 2, timeoutSeconds: 1_800, retryConfig: { maxAttempts: 5, minBackoffSeconds: 60 }, rateLimits: { maxConcurrentDispatches: 2 } },
+  { region: "us-central1", memory: "4GiB", cpu: 1, timeoutSeconds: 1_800, retryConfig: { maxAttempts: 5, minBackoffSeconds: 60 }, rateLimits: { maxConcurrentDispatches: 2 } },
   async (req) => {
     const { domain, runId, start } = req.data as { domain: string; runId: string; start?: { selection: unknown; by: string } };
     const db = await admin();
@@ -520,6 +521,8 @@ export const corpusCloneWorker = onTaskDispatched(
       }
     }
     logger.info("corpusCloneWorker", { domain, runId, phase: r.phase, kept: r.kept, failed: r.failed, pass: r.pass, unserved: r.unserved });
+    // The run is over and published something: its map follows in the short window, not the running one.
+    if ("finished" in res && r.version) await enqueueCubeJoin(domain);
     if ("again" in res) await enqueueStep(domain, runId, res.again);
   }
 );

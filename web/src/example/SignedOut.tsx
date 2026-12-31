@@ -1,12 +1,3 @@
-/**
- * What someone sees who isn't signed in: the app itself, over one example that needs no account.
- *
- * googlong searches for its owner, on keys that cost money, so a visitor can't search the web with it.
- * This shows what it does with what it finds: a list ordered and filtered by how long each thing takes
- * to read, and the map of a domain it has listed, both over paulgraham.com. It is the app's own shell,
- * slider, map and facet engine (`functions/src/facets.ts`, the file the server runs), in the browser.
- * Nothing here calls a function, so it costs nothing and can't fail with one.
- */
 import { useCallback, useMemo, useRef, useState } from "react";
 import { DomainMapView, type SelectionInfo } from "../DomainMapView.tsx";
 import { ZoomTrail } from "../ZoomTrail.tsx";
@@ -75,12 +66,12 @@ export default function SignedOut({ onSignIn, error }: { onSignIn: () => void; e
     <>
       <h1 className="lead">Search for things worth reading, sorted by how long they take to read, watch or hear.</h1>
       <p className="muted">This is an example you can try without an account: {ALL.length} essays from paulgraham.com, and a map of that whole site.</p>
-      <button type="button" className="small" onClick={() => shell.current?.toggle("B")}>
+      <button type="button" className="small" data-story="map" onClick={() => shell.current?.toggle("B")}>
         Show or hide the map
       </button>
-      <p className="muted">
-        Signed in, one search asks twelve sources at once (web, video, podcasts, papers, books, film) and grades what comes back. Those searches cost money, so
-        this copy signs in its owner only.
+      <p className="muted" data-story="sources">
+        For the whole web, sign in and add your own keys for search services such as Serper or Exa. One search then asks up to ten sources at once (web, video,
+        papers, books, film, television) and grades what comes back. Your keys stay in your browser.
       </p>
       <button type="button" className="small" onClick={onSignIn}>
         Sign in with Google

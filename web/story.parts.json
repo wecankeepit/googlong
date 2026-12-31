@@ -1,0 +1,19 @@
+{
+  "parts": {
+    "what-it-is": { "at": "h1.lead, .leftBody > .wordmark, .emptyState .wordmark", "side": "after", "name": "googlong", "whole": true },
+    "prompt-box": { "at": "wikiware-box .spot", "side": "after", "name": "the box at the bottom", "control": true, "corner": false },
+    "search": { "at": ".searchbar input", "side": "before", "name": "the search" },
+    "order": { "at": ".searchbar select", "name": "the order" },
+    "time-slider": { "at": ".rangelabel", "side": "after", "name": "the time slider" },
+    "have": { "at": ".haverow", "side": "before", "name": "how long you have" },
+    "results": { "at": ".exampleTry, .result .title", "side": "after", "name": "the results" },
+    "times": { "at": ".result .time", "side": "before", "name": "the lengths" },
+    "map": { "at": ".mapHead, [data-story=\"map\"]", "side": "after", "name": "the map" },
+    "panels": { "at": "[aria-label=\"close all panels\"]", "name": "the panels and the look" },
+    "theme": { "at": "[aria-label=\"close all panels\"]", "name": "the panels and the look" },
+    "sources": { "at": "[data-story=\"sources\"]", "side": "after", "name": "the sources and the grades" },
+    "grading": { "at": "[data-story=\"sources\"]", "side": "after", "name": "the sources and the grades" },
+    "corpora": { "name": "collecting whole websites" },
+    "cost": { "name": "what it costs" }
+  }
+}

@@ -1,11 +1,16 @@
 
 export const LENGTH_UA = "googlong-lengths/1 (+https://your-project-id.web.app)";
 
+let callersKey: (() => string) | null = null;
+export function openAlexKeyFrom(read: () => string) {
+  callersKey = read;
+}
 export const OPENALEX_HOST = "api.openalex.org";
 export function openAlexAuth(host: string = OPENALEX_HOST, env?: Record<string, string | undefined>): Record<string, string> {
   // Through globalThis: the web's build compiles this file too, and a browser has no `process`.
   const e = env ?? (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {};
-  const k = e.OPENALEX_API_KEY?.trim();
+  // In the visitors' lane the caller's own key, which index.ts knows how to find.
+  const k = (env ? e.OPENALEX_API_KEY : callersKey ? callersKey() : e.OPENALEX_API_KEY)?.trim();
   return k && host === OPENALEX_HOST ? { Authorization: `Bearer ${k}` } : {};
 }
 
