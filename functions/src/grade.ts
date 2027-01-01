@@ -627,6 +627,8 @@ interface BinderResult {
  * binder for its progress stream. The SERP grader passes none of these and behaves as before.
  */
 export interface GradeEntriesOpts {
+  /** false: what came back ungraded stays so. */
+  retry?: boolean;
   model?: string;
   /** Wraps every binder call: a limiter, a back-off, a deadline. Its throw is a failed binder. */
   schedule?: <T>(call: () => Promise<T>) => Promise<T>;
@@ -705,7 +707,7 @@ export async function gradeEntries(
 
   await run(packBinders(entries));
   const missed = entries.filter((e) => !verdicts.has(e.url));
-  if (missed.length > 0) {
+  if (missed.length > 0 && opts.retry !== false) {
     console.info(`grade: retrying ${missed.length} ungraded candidates`);
     retrying = true;
     await run(packBinders(missed));
@@ -747,13 +749,19 @@ export interface GradeOpts {
    * kept for measurement, not because anything runs that way.
    */
   shuffle?: string | null;
+  /** One call, whatever comes of it, over shorter texts: for free models, which are counted by the call and take less at once. */
+  brief?: boolean;
+  /** Every result, but no second pass for what the first left out: for the subscriptions, whose answers take a minute or more. */
+  once?: boolean;
 }
+/** Words of each page the brief grading reads. Forty of them stay well inside what every free model takes. */
+const BRIEF_WORDS = 200;
 
 export async function gradeAll(
   query: string,
   lang: string,
   candidates: GradeCandidate[],
-  apiKey: string,
+  apiKey: GeminiAccess,
   opts: GradeOpts = {}
 ): Promise<GradeRun> {
   const t0 = Date.now();
@@ -778,11 +786,11 @@ export async function gradeAll(
     const byId = new Map<string, string>();
     for (const { id, item: c } of labelled(ordered)) {
       const stored = await loadStoredPage(c.url).catch(() => null);
-      entries.push({ id, url: c.url, body: bodyOf(c, stored?.text ?? null) });
+      entries.push({ id, url: c.url, body: opts.brief ? bodyOf(c, stored?.text ?? null, BRIEF_WORDS) : bodyOf(c, stored?.text ?? null) });
       byId.set(id, c.url);
     }
 
-    const run = await gradeEntries(entries, byId, query, lang, apiKey);
+    const run = await gradeEntries(opts.brief ? packBinders(entries)[0] : entries, byId, query, lang, apiKey, gradePrompt, { retry: !opts.brief && !opts.once });
     calls += run.calls;
     cost += run.cost;
     interpretation = run.wants;

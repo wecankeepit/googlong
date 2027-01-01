@@ -439,9 +439,9 @@ t("the chat placeholder's text is gone, and the ordinary page says what the pane
     assert.ok(!/Ask about these results|not built yet|AskBox|askBox|Not wired yet/.test(text), name);
   }
   assert.match(parts, /This panel maps a domain's corpus/);
-  assert.match(APP, /<MapIntro \/>/);
+  assert.match(APP, /<MapIntro example=\{visiting\} \/>/);
   // Closed by default on the ordinary page: the first layout never opens B.
-  assert.match(APP, /isMobile \? \["T"\] : \["L", "T", "R"\]/);
+  assert.match(APP, /isMobile \? \["T"\] : user\?\.uid !== GUEST \? \["L", "T", "R"\] : history\.length \? \["L", "T"\] : \["T"\]/);
 });
 
 if (failures) {

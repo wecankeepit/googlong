@@ -20,11 +20,12 @@ module.exports = {
     box: {
         // Nothing to fetch from Secret Manager: the sealing words come from this folder's .env. Without this line a deploy looks for them there and stops.
         secrets: [],
-        about: `googlong is a personal search app. One search asks twelve sources at once (web, video, podcasts, papers, books, film and more), \
+        about: `googlong is a personal search app. One search asks up to thirteen sources at once (web, video, podcasts, papers, books, film and more), \
 measures or estimates how long each result takes to read, watch or hear, and lets the reader sort and filter by that time. A model grades each \
 result against the question. It can also list every file of a web domain from the public web archives, keep the text, search it, and draw it as a map.
-Searches cost money, so only the owner can sign in at this address. Everybody else sees an example that needs no account: essays of \
-paulgraham.com found by title, with their real reading times, and a map of that whole site. The code is public, so anyone can run a copy with keys of their own.
+Anybody can search at this address without an account, over the sources that ask for no key: Wikipedia, papers, books, podcasts, videos, TV news, the \
+Internet Archive and some small websites. Free AI grades what comes back. With search keys of one's own (the gear, "keys") it also asks Google, Exa, YouTube and films. \
+A finished example is at /?example: essays of paulgraham.com by reading time, and a map of that whole site. The code is public, so anyone can run a copy.
 The page is a middle part (.shellMain: the list of results, each a .result with its .title and .meta) with four panels around it that open, close \
 and can be dragged: left (.shellPanelL: what this is, or past searches), top (.shellPanelT: the search row, .searchbar, and the slider for \
 lengths, .rangerow), right (.shellPanelR: what several AIs found) and bottom (.shellPanelB: the map, .domainMap).`,

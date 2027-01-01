@@ -7,6 +7,27 @@ export type Lane = "owner" | "visitor";
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 const box = (): Store => localStorage;
 const keysAt = (uid: string) => `googlong.keys.${uid}`;
+/** Stands for the account of somebody who isn't signed in. */
+export const GUEST = "guest";
+const GUEST_AT = "googlong.guest";
+let guestHere = "";
+/** The random number the server knows a guest's own searches by. Where nothing can be kept, it lasts as long as the page. */
+export function guestNumber(store: Store = box()): string {
+  try {
+    const known = store.getItem(GUEST_AT);
+    if (known && /^[0-9a-f]{32}$/.test(known)) return known;
+  } catch {
+    // unreadable storage: this page's own number
+  }
+  guestHere ||= [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  try {
+    store.setItem(GUEST_AT, guestHere);
+  } catch {
+    // as above
+  }
+  return guestHere;
+}
+
 const laneAt = (uid: string) => `googlong.lane.${uid}`;
 
 export function loadKeys(uid: string, store: Store = box()): Keys {
@@ -24,8 +45,16 @@ export function saveKeys(uid: string, keys: Keys, store: Store = box()): void {
   else store.removeItem(keysAt(uid));
 }
 
-/** Calls that are nothing without a Gemini key. They fail here, at once, and the page goes on without them as it does when one fails. */
-const NEEDS_GEMINI = new Set(["enrich", "grade", "derive", "round2", "ambiguity", "columns"]);
+/** Keys entered before signing in go to the account, unless it has some already. */
+export function takeGuestKeys(uid: string, store: Store = box()): void {
+  const theirs = loadKeys(GUEST, store);
+  if (!Object.keys(theirs).length || Object.keys(loadKeys(uid, store)).length) return;
+  saveKeys(uid, theirs, store);
+  saveKeys(GUEST, {}, store);
+}
+
+/** Calls that are nothing without a Gemini key. Grading isn't one: free AI does it for who has none. They fail here, at once, and the page goes on without them as it does when one fails. */
+const NEEDS_GEMINI = new Set(["enrich", "derive", "round2", "ambiguity", "columns"]);
 const OWNERS_ONLY = new Set(["seatCatalog", "seatAsk", "seatStatus", "duoStatus", "duoRetry", "domainInfo", "domainClone", "corpusCloneEstimate", "corpusCloneStart", "domainFacets", "corpusFacets", "domainList", "domainInventory"]);
 
 /** Why this call isn't made for a visitor, or null. */
@@ -37,6 +66,7 @@ export function notForVisitor(op: string, keys: Keys): string | null {
 
 const asked = new Map<string, Promise<Lane>>();
 export function laneOf(uid: string, ask: () => Promise<boolean>, store: Store = box()): Promise<Lane> {
+  if (uid === GUEST) return Promise.resolve("visitor");
   const known = store.getItem(laneAt(uid));
   if (known === "owner" || known === "visitor") return Promise.resolve(known);
   let p = asked.get(uid);
@@ -67,17 +97,18 @@ export const forgetMe = (): Promise<unknown> => deleteAll?.() ?? Promise.reject(
 export function visitorCalls(real: typeof httpsCallable, uid: () => string | null): typeof httpsCallable {
   const make = <Req, Res, Chunk = unknown>(functions: Parameters<typeof httpsCallable>[0], name: string, options?: HttpsCallableOptions) => {
     const own = real<Req, Res, Chunk>(functions, name, options);
+    const asGuest = () => (uid() ? {} : { guest: guestNumber() });
     const theirs = real<unknown, Res, Chunk>(functions, "visitor", { timeout: 120_000 });
     const who = real<unknown, { owner: boolean }>(functions, "visitor");
     currentLane ??= (id) => laneOf(id, async () => (await who({ op: "who" })).data.owner);
-    deleteAll ??= () => who({ op: "forget" });
+    deleteAll ??= () => who({ op: "forget", ...asGuest() });
     const route = async (data: unknown) => {
-      const id = uid();
-      if (!id || (await whichLane(id)) === "owner") return null;
+      const id = uid() ?? GUEST;
+      if ((await whichLane(id)) === "owner") return null;
       const keys = loadKeys(id);
       const no = notForVisitor(name, keys);
       if (no) throw new Error(no);
-      return { op: name, data: data ?? {}, keys };
+      return { op: name, data: data ?? {}, keys, ...asGuest() };
     };
     const call = async (data?: Req | null) => {
       const v = await route(data);

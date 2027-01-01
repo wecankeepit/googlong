@@ -5,7 +5,8 @@ import { loadPageText, loadPageTextChecked, purgeStoredPageIf, storePage } from 
 import { wordsPerPage } from "./adapters/books.js";
 import { isTranscriptText, isYouTubeHost } from "./adapters/video.js";
 import { obEpisode, type ObSegment } from "./adapters/onebrowser.js";
-import { gemini, type GeminiResult } from "./gemini.js";
+import type { GeminiResult } from "./gemini.js";
+import { geminiVia, type GeminiAccess } from "./geminiRoute.js";
 
 const DOMAIN_TTL_MS = 180 * 24 * 60 * 60 * 1000;
 /**
@@ -82,8 +83,7 @@ const SELF_CONTAINED_PAGE_TYPE =
 export async function domainSummary(
   domain: string,
   title: string,
-  apiKey: string
-,
+  apiKey: GeminiAccess,
   lang: string
 ): Promise<{ text: string; cached: boolean; costDollars: number }> {
   const ref = db.collection("domains").doc(sha1(`${lang}\n${domain}`));
@@ -100,7 +100,7 @@ export async function domainSummary(
     `(example page title: "${title}"), write one sentence of at most 30 words on its backstory ` +
     `(who runs it, when and why it started) and its role and current status on the web today. ` +
     `Rely only on what you know. If you do not recognize the domain, reply exactly (verbatim, in English): ${UNKNOWN_DOMAIN}${languageLine(lang)}`;
-  const r = await gemini(DOMAIN_MODEL, prompt, { temperature: 0, maxOutputTokens: 120 }, apiKey);
+  const r = await geminiVia(DOMAIN_MODEL, prompt, { temperature: 0, maxOutputTokens: 120 }, apiKey);
   const text = dropSentinel(cleanText(r.text));
   await ref.set({ text, model: DOMAIN_MODEL, createdAt: Date.now() });
   return { text, cached: false, costDollars: r.costDollars };
@@ -108,7 +108,7 @@ export async function domainSummary(
 
 // For a resolver/aggregator URL: describe the venue that actually published the work,
 // read off the page itself. Not cached per domain — every doi.org link is a different journal.
-async function venueSummary(domain: string, text: string, apiKey: string, lang: string): Promise<GeminiResult> {
+async function venueSummary(domain: string, text: string, apiKey: GeminiAccess, lang: string): Promise<GeminiResult> {
   const prompt =
     `A search result points at "${domain}", which only resolves or hosts other publishers' work. ` +
     `Below are the first 300 words of the page. Identify the venue that actually published this item ` +
@@ -116,7 +116,7 @@ async function venueSummary(domain: string, text: string, apiKey: string, lang: 
     `rather than ${domain} itself. Reply with exactly one plain-text sentence of at most 30 words that ` +
     `begins with the venue's name. No labels, no markdown, no asterisks, no line breaks. ` +
     `If the page does not make the venue clear, reply exactly: ${UNKNOWN_DOMAIN}\n\nPAGE:\n${firstWords(text, 300)}`;
-  const r = await gemini(DOMAIN_MODEL, prompt, { temperature: 0, maxOutputTokens: 120 }, apiKey);
+  const r = await geminiVia(DOMAIN_MODEL, prompt, { temperature: 0, maxOutputTokens: 120 }, apiKey);
   return { text: cleanText(r.text), costDollars: r.costDollars };
 }
 
@@ -303,7 +303,7 @@ export async function pageSummary(
   url: string,
   query: string,
   title: string,
-  geminiKey: string,
+  geminiKey: GeminiAccess,
   exaKey: string,
   lang: string,
   /** The source's own snippet, used only when the page yields no text of its own. */
@@ -367,7 +367,7 @@ TEXT:
 ${text}`;
 
   const [pageRes, venueRes] = await Promise.all([
-    gemini(
+    geminiVia(
       PAGE_MODEL,
       prompt,
       {
@@ -552,7 +552,7 @@ async function snippetSummary(
   query: string,
   title: string,
   snippet: string,
-  geminiKey: string,
+  geminiKey: GeminiAccess,
   lang: string
 ): Promise<{ page: PageSummary | null; costDollars: number }> {
   const s = cleanText(snippet ?? "").slice(0, 1_200);
@@ -571,7 +571,7 @@ ${TITLE_TRANSLATION}
 
 SNIPPET:
 ${s}`;
-  const r = await gemini(
+  const r = await geminiVia(
     PAGE_MODEL,
     prompt,
     {
@@ -633,7 +633,7 @@ export async function enrichFromSnippet(
   query: string,
   title: string,
   snippet: string,
-  geminiKey: string,
+  geminiKey: GeminiAccess,
   lang: string
 ): Promise<EnrichResult> {
   const ref = db.collection("summaries").doc(summaryKey(PROMPT_VERSION, lang, "snippet", url, query));
@@ -656,7 +656,7 @@ export async function enrichOne(
   url: string,
   query: string,
   title: string,
-  geminiKey: string,
+  geminiKey: GeminiAccess,
   exaKey: string
 ,
   lang: string
@@ -709,8 +709,7 @@ async function authorSummary(
   name: string,
   title: string,
   year: string,
-  apiKey: string
-,
+  apiKey: GeminiAccess,
   lang: string
 ): Promise<{ text: string; cached: boolean; costDollars: number }> {
   const ref = db.collection("authors").doc(authorKey(name, lang));
@@ -725,7 +724,7 @@ async function authorSummary(
     `For the author "${name}" (book: "${title}"${year ? `, ${year}` : ""}), write one sentence of ` +
     `at most 30 words on who they are, when and where they worked, and their standing today. ` +
     `Rely only on what you know; if unknown, reply exactly (verbatim, in English): ${UNKNOWN_AUTHOR}${languageLine(lang)}`;
-  const r = await gemini(DOMAIN_MODEL, prompt, { temperature: 0, maxOutputTokens: 120 }, apiKey);
+  const r = await geminiVia(DOMAIN_MODEL, prompt, { temperature: 0, maxOutputTokens: 120 }, apiKey);
   const text = dropSentinel(cleanText(r.text));
   await ref.set({ text, name, model: DOMAIN_MODEL, createdAt: Date.now() });
   return { text, cached: false, costDollars: r.costDollars };
@@ -753,7 +752,7 @@ async function bookSummary(
   query: string,
   title: string,
   meta: BookMeta,
-  geminiKey: string
+  geminiKey: GeminiAccess
 ,
   lang: string
 ): Promise<PageSummaryResult> {
@@ -793,7 +792,7 @@ ${TITLE_TRANSLATION}
     what it offers that a general treatment would not.
   * ${NAMING_RULE} Do not claim to have read the book.`;
 
-  const r = await gemini(
+  const r = await geminiVia(
     PAGE_MODEL,
     prompt,
     {
@@ -842,7 +841,7 @@ export async function enrichBook(
   query: string,
   title: string,
   meta: BookMeta,
-  geminiKey: string
+  geminiKey: GeminiAccess
 ,
   lang: string
 ): Promise<EnrichResult> {
@@ -896,7 +895,7 @@ export async function enrichBroadcast(
   query: string,
   title: string,
   meta: { station?: string; snippets?: string[] },
-  geminiKey: string
+  geminiKey: GeminiAccess
 ,
   lang: string
 ): Promise<EnrichResult> {
@@ -934,7 +933,7 @@ async function broadcastSummary(
   title: string,
   station: string | undefined,
   body: string,
-  geminiKey: string
+  geminiKey: GeminiAccess
 ,
   lang: string,
   /** Threaded from the caller's read: the write below is a `set()`, which would erase a counter
@@ -962,7 +961,7 @@ ${TITLE_TRANSLATION}
   * Describe the PROGRAMME, never the search that found it. Never write that a name or phrase was mentioned, said, repeated, or appears — "Donald Trump was mentioned repeatedly", "his name comes up several times", "the search term appears in the captions". How often a word was said is a fact about the search, not about the broadcast, and the reader already knows it was said or the result would not be here. Say what was actually being talked about instead.
   * ${NAMING_RULE} Say only what the fragments support.`;
 
-  const r = await gemini(
+  const r = await geminiVia(
     PAGE_MODEL,
     prompt,
     {
@@ -1010,8 +1009,7 @@ ${TITLE_TRANSLATION}
 async function channelSummary(
   channel: string,
   title: string,
-  apiKey: string
-,
+  apiKey: GeminiAccess,
   lang: string
 ): Promise<{ text: string; cached: boolean; costDollars: number }> {
   const ref = db.collection("channels").doc(sha1(`${lang}\n${channel.toLowerCase().replace(/\s+/g, " ").trim()}`));
@@ -1026,7 +1024,7 @@ async function channelSummary(
     `For the video channel "${channel}" (example video: "${title}"), write one sentence of at ` +
     `most 30 words on who runs it, what it covers, and its standing today. ` +
     `Rely only on what you know; if unknown, reply exactly (verbatim, in English): ${UNKNOWN_CHANNEL}${languageLine(lang)}`;
-  const r = await gemini(DOMAIN_MODEL, prompt, { temperature: 0, maxOutputTokens: 120 }, apiKey);
+  const r = await geminiVia(DOMAIN_MODEL, prompt, { temperature: 0, maxOutputTokens: 120 }, apiKey);
   const text = cleanText(r.text) || UNKNOWN_CHANNEL;
   await ref.set({ text, channel, model: DOMAIN_MODEL, createdAt: Date.now() });
   return { text, cached: false, costDollars: r.costDollars };
@@ -1042,7 +1040,7 @@ async function videoSummary(
   query: string,
   title: string,
   meta: VideoMeta,
-  geminiKey: string,
+  geminiKey: GeminiAccess,
   exaKey: string
 ,
   lang: string
@@ -1098,7 +1096,7 @@ ${TITLE_TRANSLATION}
     isTranscript ? "" : "Say only what the given text supports; do not invent content."
   }`;
 
-  const r = await gemini(
+  const r = await geminiVia(
     PAGE_MODEL,
     prompt,
     {
@@ -1201,7 +1199,7 @@ export async function enrichVideo(
   query: string,
   title: string,
   meta: VideoMeta,
-  geminiKey: string,
+  geminiKey: GeminiAccess,
   exaKey: string
 ,
   lang: string
@@ -1254,8 +1252,7 @@ export interface PaperMeta {
 async function venueBackstory(
   venue: string,
   title: string,
-  apiKey: string
-,
+  apiKey: GeminiAccess,
   lang: string
 ): Promise<{ text: string; cached: boolean; costDollars: number }> {
   const ref = db.collection("venues").doc(sha1(`${lang}\n${venue.toLowerCase().replace(/\s+/g, " ").trim()}`));
@@ -1270,7 +1267,7 @@ async function venueBackstory(
     `For the scholarly venue "${venue}" (example paper: "${title}"), write one sentence of at ` +
     `most 30 words on what it publishes, who runs it, and its standing in its field. ` +
     `Rely only on what you know; if unknown, reply exactly (verbatim, in English): ${UNKNOWN_DOMAIN}${languageLine(lang)}`;
-  const r = await gemini(DOMAIN_MODEL, prompt, { temperature: 0, maxOutputTokens: 120 }, apiKey);
+  const r = await geminiVia(DOMAIN_MODEL, prompt, { temperature: 0, maxOutputTokens: 120 }, apiKey);
   const text = dropSentinel(cleanText(r.text));
   await ref.set({ text, venue, model: DOMAIN_MODEL, createdAt: Date.now() });
   return { text, cached: false, costDollars: r.costDollars };
@@ -1306,7 +1303,7 @@ export async function enrichPaper(
   query: string,
   title: string,
   meta: PaperMeta,
-  geminiKey: string,
+  geminiKey: GeminiAccess,
   exaKey: string
 ,
   lang: string
@@ -1390,8 +1387,7 @@ const MAX_SEGMENTS = 1_500;
 async function showBackstory(
   show: string,
   title: string,
-  apiKey: string
-,
+  apiKey: GeminiAccess,
   lang: string
 ): Promise<{ text: string; cached: boolean; costDollars: number }> {
   const ref = db.collection("shows").doc(sha1(`${lang}\n${show.toLowerCase().replace(/\s+/g, " ").trim()}`));
@@ -1406,7 +1402,7 @@ async function showBackstory(
     `For the podcast "${show}" (example episode: "${title}"), write one sentence of at most 30 ` +
     `words on who makes it, what it covers, and its standing today. ` +
     `Rely only on what you know; if unknown, reply exactly (verbatim, in English): ${UNKNOWN_SHOW}${languageLine(lang)}`;
-  const r = await gemini(DOMAIN_MODEL, prompt, { temperature: 0, maxOutputTokens: 120 }, apiKey);
+  const r = await geminiVia(DOMAIN_MODEL, prompt, { temperature: 0, maxOutputTokens: 120 }, apiKey);
   const text = cleanText(r.text) || UNKNOWN_SHOW;
   await ref.set({ text, show, model: DOMAIN_MODEL, createdAt: Date.now() });
   return { text, cached: false, costDollars: r.costDollars };
@@ -1427,7 +1423,7 @@ export async function enrichPodcast(
   query: string,
   title: string,
   meta: PodcastMeta,
-  geminiKey: string
+  geminiKey: GeminiAccess
 ,
   lang: string
 ): Promise<PodcastResult> {
@@ -1499,7 +1495,7 @@ async function podcastSummary(
   text: string | null,
   words: number,
   durationSec: number | null,
-  geminiKey: string
+  geminiKey: GeminiAccess
 ,
   lang: string
 ): Promise<PageSummaryResult & { transcriptPreview?: string }> {
@@ -1545,7 +1541,7 @@ ${TITLE_TRANSLATION}
     text ? "" : "Say only what the title supports; do not invent content."
   }`;
 
-  const r = await gemini(
+  const r = await geminiVia(
     PAGE_MODEL,
     prompt,
     {

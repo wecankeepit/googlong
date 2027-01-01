@@ -21,7 +21,7 @@
  * required (segmented words, a phrase costing one) all survives; only the gate is gone.
  */
 import { cleanText, countWords, db, expireAtFrom, sha1 } from "./common.js";
-import { gemini } from "./gemini.js";
+import { geminiVia, type GeminiAccess } from "./geminiRoute.js";
 import { asTyped, containsBounded, isNonLatin, normalize, parseQuery } from "./query.js";
 
 const DERIVE_MODEL = "gemini-2.5-flash-lite";
@@ -508,9 +508,9 @@ export function crossScriptFor(raw: string, proposed: string): string {
 /** One Latin-script form of a mixed-script query, or none. */
 async function deriveCrossScript(
   raw: string,
-  apiKey: string
+  apiKey: GeminiAccess
 ): Promise<{ query: string; costDollars: number }> {
-  const r = await gemini(
+  const r = await geminiVia(
     DERIVE_MODEL,
     `${CROSS_SCRIPT_INSTRUCTION}\n\nQUERY:\n${raw}`,
     {
@@ -545,7 +545,7 @@ async function deriveCrossScript(
 export async function deriveQueries(
   input: string,
   lang: string,
-  apiKey: string,
+  apiKey: GeminiAccess,
   opts: DeriveOpts = {}
 ): Promise<Derivation> {
   const raw = (input ?? "").trim();
@@ -586,7 +586,7 @@ export async function deriveQueries(
   // Both legs at once when both are wanted: they are independent questions about the same string,
   // and running them in series would double the latency of the case that needs both.
   const [main, cross] = await Promise.all([
-    gemini(
+    geminiVia(
       DERIVE_MODEL,
       `${DERIVE_INSTRUCTION}\n\nThe reader's language for "prompt" is ${lang}.\n\n` +
         // The measurement, handed over as context rather than as a decision. Knowing it received

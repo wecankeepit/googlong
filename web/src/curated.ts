@@ -19,6 +19,7 @@ const MODALITY_OF: Partial<Record<SourceName, CseModality>> = {
   exa: "web",
   google: "web",
   marginalia: "web",
+  wikipedia: "web",
   video: "video",
   captions: "video",
   scholar: "paper",

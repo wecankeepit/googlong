@@ -252,7 +252,7 @@ export async function gradeRound2(
   query: string,
   lang: string,
   cards: Round2Card[],
-  apiKey: string
+  apiKey: GeminiAccess
 ): Promise<{ verdicts: Map<string, Verdict>; cost: number; calls: number }> {
   const byId = new Map<string, string>();
   const entries = cards.map((c, i) => {

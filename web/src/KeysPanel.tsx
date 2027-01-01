@@ -5,11 +5,11 @@ import { forgetMe, loadKeys, saveKeys, type KeyName, type Keys } from "./lane.ts
 const FIELDS: { name: KeyName; label: string; gives: string; at: string }[] = [
   { name: "serper", label: "Serper", gives: "Google results, videos, papers and films", at: "https://serper.dev/api-keys" },
   { name: "exa", label: "Exa", gives: "a second web index, and the text of pages that can't be read directly", at: "https://dashboard.exa.ai/api-keys" },
-  { name: "gemini", label: "Gemini", gives: "suggested searches, grades and summaries", at: "https://aistudio.google.com/apikey" },
+  { name: "gemini", label: "Gemini", gives: "suggested searches, summaries, and grades without waiting for free AI", at: "https://aistudio.google.com/apikey" },
   { name: "youtube", label: "YouTube Data API", gives: "YouTube's own search, with exact lengths", at: "https://console.cloud.google.com/apis/library/youtube.googleapis.com" },
-  { name: "books", label: "Google Books API", gives: "books, with page counts", at: "https://console.cloud.google.com/apis/library/books.googleapis.com" },
+  { name: "books", label: "Google Books API", gives: "Google's books in place of Open Library's", at: "https://console.cloud.google.com/apis/library/books.googleapis.com" },
   { name: "filmot", label: "Filmot (RapidAPI)", gives: "words spoken in videos", at: "https://rapidapi.com/search/filmot" },
-  { name: "marginalia", label: "Marginalia", gives: "small and old websites", at: "https://about.marginalia-search.com/article/api/" },
+  { name: "marginalia", label: "Marginalia", gives: "small and old websites, without sharing the public key's limit", at: "https://about.marginalia-search.com/article/api/" },
   { name: "vimeo", label: "Vimeo token", gives: "Vimeo's videos", at: "https://developer.vimeo.com/apps" },
   { name: "openalex", label: "OpenAlex", gives: "more lookups of papers a day", at: "https://openalex.org/settings/api" },
 ];
@@ -51,8 +51,9 @@ export function KeysPanel({ uid, onClose, onSaved, onForgotten }: { uid: string;
     <form className="keys" aria-label="your own keys" data-private onSubmit={save}>
       <h2>Search with your own keys</h2>
       <p>
-        Each search service bills you directly, and most have a free allowance. Start with Serper or Exa, and add Gemini for grades and summaries. Broadcast
-        television and the Internet Archive need no key.
+        Each search service bills you directly, and most have a free allowance. Start with Serper or Exa, and add Gemini for summaries and
+        quicker grades. What needs no key is asked either way: Wikipedia, papers, books,
+        podcasts, PeerTube videos, the Internet Archive, TV news and some small websites.
       </p>
       <ul>
         {FIELDS.map((f) => (
@@ -78,11 +79,14 @@ export function KeysPanel({ uid, onClose, onSaved, onForgotten }: { uid: string;
       </ul>
       <p>
         <strong>Where they are kept:</strong> only in this browser. They travel with each search to this site's server, which uses them for that search and
-        doesn't store or log them. On another device you enter them again. Signing out leaves them here.
+        doesn't store or log them. Without a Gemini key, free AI models grade the results: they get your search words and what was
+        found, never a key. On another device you enter them again. Signing out leaves them here.
       </p>
       <p>
-        <strong>What the server keeps:</strong> your searches and their results, under your account, so you can open them again. The other people who use this
-        site can't see them. Whoever runs the site could. The button below deletes them all.
+        <strong>What the server keeps:</strong> your searches and their results, so you can open them again: under your account, or,
+        if you aren't signed in, under a random number that only this browser knows, until a week after your last search. The other people who use this
+        site can't see them. Whoever runs the site could. The button below deletes them all; only a count of today's
+        searches stays, for three days.
       </p>
       <div className="keysActions">
         <button type="submit" className="primary">

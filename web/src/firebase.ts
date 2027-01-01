@@ -67,9 +67,11 @@ export const searchStreamFn = httpsCallable<SearchRequest, SearchResponse, Searc
 export const usageFn = httpsCallable<void, UsageResponse>(functions, "usage");
 export const gradeFn = httpsCallable<{ key: string; language?: string }, GradeResponse>(
   functions,
-  "grade"
+  "grade",
+  // A subscription's program answers in seconds to minutes, not the second a paid call took.
+  { timeout: 270_000 }
 );
-export const enrichFn = httpsCallable<EnrichRequest, EnrichResponse>(functions, "enrich");
+export const enrichFn = httpsCallable<EnrichRequest, EnrichResponse>(functions, "enrich", { timeout: 190_000 });
 /**
  * The second round. Called only when the graded order is displayed — see `shouldRunRound2`, which
  * is the gate rather than a filter on the result.
@@ -77,7 +79,7 @@ export const enrichFn = httpsCallable<EnrichRequest, EnrichResponse>(functions, 
 export const round2Fn = httpsCallable<
   { key: string; language?: string; items: Round2Item[] },
   Round2Response
->(functions, "round2");
+>(functions, "round2", { timeout: 550_000 });
 /**
  * Whether an input could mean several different things. **Blocks the search**, because a search is
  * a paid Exa call and speculatively running an interpretation the reader is about to reject spends

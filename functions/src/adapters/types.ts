@@ -10,7 +10,8 @@ export type SourceName =
   | "captions"
   | "tv"
   | "film"
-  | "archive";
+  | "archive"
+  | "wikipedia";
 
 /** Fixed order: dedupe keeps the first occurrence, and the interleave rotates in this order. */
 export const SOURCE_ORDER: SourceName[] = [
@@ -26,6 +27,7 @@ export const SOURCE_ORDER: SourceName[] = [
   "tv",
   "film",
   "archive",
+  "wikipedia",
 ];
 
 export const OPT_IN_SOURCES: SourceName[] = ["archive"];
@@ -39,6 +41,8 @@ export interface SourceResult {
   /** Full page text, which only Exa returns with the result list. */
   text: string | null;
   source: SourceName;
+  /** Wikipedia only: the length its search states, so nothing need be fetched to know it. */
+  words?: number;
   /** Exa cut the text at its ceiling, so `words` is a floor and not the whole work. */
   truncated?: boolean;
   /** Marginalia only: its own quality score, passed through in case we rank on it later. */

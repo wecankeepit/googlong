@@ -22,6 +22,7 @@ import { addUsage, db, firstWords, requireAllowed, sha1 } from "./common.js";
 import { bucketStore, openCorpus, type CorpusIndex } from "./domainCorpus.js";
 import { DEFAULT_CAPS, geminiDriver, runDomainAgent, type AgentHit, type AgentResult, type AgentStep } from "./domainAgent.js";
 import { gradeAll, type GradeCandidate } from "./grade.js";
+import { PAID_ASK_FIRST } from "./plans.js";
 import { MODELS } from "./gemini.js";
 import { parseScope, scopeKey, type Scope } from "./scope.js";
 
@@ -40,6 +41,8 @@ export interface DomainAgentRequest {
   model?: string;
   /** The reader's language, for the grader's rationales. */
   language?: string;
+  /** The person pressed for this search knowing what it costs. Without it nothing runs: it is paid on the Gemini key (plans.ts, `PAID_ASK_FIRST`). */
+  paid?: boolean;
   /** Skip the second stage (grading). */
   noGrade?: boolean;
   /** Search only this part of the corpus (scope.ts). Absent: the whole corpus. Malformed: refused. */
@@ -113,6 +116,7 @@ export const domainAgent = onCall<DomainAgentRequest, Promise<DomainAgentRespons
     const question = String(request.data?.question ?? "").trim().slice(0, 1_000);
     if (!/^[a-z0-9.-]+\.[a-z0-9-]+$/.test(domain)) throw new HttpsError("invalid-argument", "domain required");
     if (!question) throw new HttpsError("invalid-argument", "question required");
+    if (request.data?.paid !== true) throw new HttpsError("failed-precondition", PAID_ASK_FIRST);
     const model = request.data?.model && AGENT_MODELS.has(request.data.model) ? request.data.model : DEFAULT_AGENT_MODEL;
     if (!MODELS[model]) throw new HttpsError("internal", `${model} not in gemini.ts`);
     const lang = String(request.data?.language ?? "en").slice(0, 35) || "en";

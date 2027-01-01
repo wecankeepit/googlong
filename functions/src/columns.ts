@@ -10,7 +10,7 @@
  * a prompt-shaped verbatim in the keyword column because a model is not consulted about it.
  */
 import { type Reading } from "./ambiguity.js";
-import { gemini } from "./gemini.js";
+import { geminiVia, type GeminiAccess } from "./geminiRoute.js";
 import { cleanText, db, expireAtFrom, sha1 } from "./common.js";
 import { inheritIntoPrompt, siblingOf } from "./derive.js";
 
@@ -222,7 +222,7 @@ export function columnsKey(version: string, lang: string, input: string): string
  * blessed it has gone — which for this feature means offering a query that no longer runs. Re-gating
  * on read costs a few microseconds and cannot drift.
  */
-export async function columnsFor(raw: string, lang: string, apiKey: string): Promise<Columns> {
+export async function columnsFor(raw: string, lang: string, apiKey: GeminiAccess): Promise<Columns> {
   const started = Date.now();
   const input = (raw ?? "").trim();
   if (!input) return { queries: [], briefs: [], cached: false, costDollars: 0, ms: 0 };
@@ -242,7 +242,7 @@ export async function columnsFor(raw: string, lang: string, apiKey: string): Pro
     }
   }
 
-  const r = await gemini(
+  const r = await geminiVia(
     COLUMNS_MODEL,
     `${COLUMNS_INSTRUCTION}\n\nThe reader's language for "why" is ${lang}.\n\nINPUT:\n${input}`,
     {

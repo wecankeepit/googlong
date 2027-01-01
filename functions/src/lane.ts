@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { createHash, createHmac } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import type { Firestore } from "firebase-admin/firestore";
@@ -157,7 +158,13 @@ export async function fetchNamed(url: string, init: RequestInit): Promise<Respon
  */
 /** `all.seconds`: the time instances may be at work in a day, for everybody. A month of it is two thirds of Google's free 180,000 processor-seconds,
  *  and about $3.20 when those are used up. The second database has no free allowance of its own; at the full 400 searches a day it adds a dollar or two. */
-export const DAILY = { one: { search: 100, call: 6_000 }, all: { search: 400, seconds: 4_000 } };
+export const DAILY = {
+  one: { search: 100, call: 6_000 },
+  /** Somebody not signed in, by internet address, since a browser can say it is a new one every time. */
+  guest: { search: 25, call: 2_500 },
+  /** `guestSearch`, `guestSeconds`: where those not signed in stop, so that the others still find the day open. */
+  all: { search: 400, seconds: 4_000, guestSearch: 300, guestSeconds: 3_200 },
+};
 
 /**
  * An instance's own time at work: from the first of the calls that overlap to the last one's end, which is what Google bills.
@@ -179,14 +186,19 @@ export function busyMeter(flush: (seconds: number) => Promise<number>, now: () =
   const save = async (force: boolean) => {
     take();
     if (!force && now() - saved < everyMs) return;
-    const seconds = unsaved / 1000;
+    const ms = unsaved;
     unsaved = 0;
     saved = now();
-    total = await flush(seconds);
+    try {
+      total = await flush(ms / 1000);
+    } catch (e) {
+      unsaved += ms;
+      throw e;
+    }
   };
   return {
     /** Run a call on the meter; refused with `spent` when the day's time is used up. */
-    async run<T>(spent: () => Error, call: () => Promise<T>): Promise<T> {
+    async run<T>(spent: () => Error, call: () => Promise<T>, most = DAILY.all.seconds): Promise<T> {
       const today = new Date(now()).toISOString().slice(0, 10);
       const first = day !== today;
       if (first) {
@@ -199,13 +211,14 @@ export function busyMeter(flush: (seconds: number) => Promise<number>, now: () =
       try {
         // A new instance, and a new day, ask what the others have used before the first call goes on.
         if (first) await save(true);
-        if (total >= DAILY.all.seconds) throw spent();
+        if (total >= most) throw spent();
         return await call();
       } finally {
         clearInterval(timer);
         take();
         open--;
-        await save(false).catch(() => {});
+        // Going idle, an instance may be stopped before its next call: what it worked is saved now.
+        await save(open === 0 && unsaved >= 1000).catch(() => {});
       }
     },
   };
@@ -213,9 +226,35 @@ export function busyMeter(flush: (seconds: number) => Promise<number>, now: () =
 export type Count = { search?: number; call?: number };
 export const ALL_SPENT = "This site has given all it can today. It starts again at midnight UTC. Your own copy has no such limit.";
 /** Why this call is over the day's limit, or null. A `search` count is given only for a search. */
-export function overLimit(mine: Count, all: Count): string | null {
-  if ((mine.call ?? 0) >= DAILY.one.call || (mine.search ?? 0) >= DAILY.one.search)
-    return `That is the most one person can do here in a day (${DAILY.one.search} searches). It starts again at midnight UTC.`;
-  if ((all.search ?? 0) >= DAILY.all.search) return ALL_SPENT;
+export function overLimit(mine: Count, all: Count, guest = false): string | null {
+  const most = guest ? DAILY.guest : DAILY.one;
+  if ((mine.call ?? 0) >= most.call || (mine.search ?? 0) >= most.search)
+    return `That is the most one person can do here in a day${guest ? " without signing in" : ""} (${most.search} searches). ${guest ? "Signed in, there is room for more. " : ""}It starts again at midnight UTC.`;
+  if ((all.search ?? 0) >= (guest ? DAILY.all.guestSearch : DAILY.all.search)) return ALL_SPENT;
   return null;
 }
+
+// ---------- not signed in ----------
+
+/**
+ * Somebody who isn't signed in has their part of the database too. Its name is made from a random number that their browser keeps
+ * and sends, and never from the number itself: who reads a name here cannot use it, and who doesn't know the number cannot find it.
+ */
+export function guestUid(raw: unknown): string | null {
+  return typeof raw === "string" && /^[0-9a-f]{32,64}$/.test(raw) ? `guest_${createHash("sha256").update(raw).digest("hex").slice(0, 40)}` : null;
+}
+export const isGuest = (uid: string): boolean => /^guest_[0-9a-f]{40}$/.test(uid);
+
+/** Who a call without an account is counted as: the internet address Google's front end saw, mixed with the day's random salt. One home's IPv6 addresses count as one. */
+export function guestCount(forwarded: unknown, salt: string): string {
+  const ip = String(forwarded ?? "").split(",").at(-1)!.trim().toLowerCase();
+  let who = ip;
+  if (isIP(ip) === 6 && !ip.includes(".")) {
+    const [head, tail] = ip.split("::").map((half) => (half ? half.split(":") : []));
+    const parts = tail ? [...head, ...Array(8 - head.length - tail.length).fill("0"), ...tail] : head;
+    who = parts.slice(0, 4).map((p) => parseInt(p, 16).toString(16)).join(":");
+  }
+  return `guest_${createHmac("sha256", salt).update(who).digest("hex").slice(0, 32)}`;
+}
+/** How long what a guest searched is kept after their last visit. */
+export const GUEST_DAYS = 7;

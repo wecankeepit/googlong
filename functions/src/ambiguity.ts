@@ -19,7 +19,7 @@
  * and the classifier is measured against the cache before any of it reaches a screen.
  */
 import { cleanText, db, expireAtFrom, sha1 } from "./common.js";
-import { gemini } from "./gemini.js";
+import { geminiVia, type GeminiAccess } from "./geminiRoute.js";
 import { normalize, parseQuery } from "./query.js";
 import { validQuery } from "./derive.js";
 
@@ -108,7 +108,7 @@ export function ambiguityKey(version: string, lang: string, input: string): stri
 }
 
 /** One model call on the input, cached per (version, language, input). */
-export async function readingsFor(input: string, lang: string, apiKey: string): Promise<Ambiguity> {
+export async function readingsFor(input: string, lang: string, apiKey: GeminiAccess): Promise<Ambiguity> {
   const t0 = Date.now();
   const raw = (input ?? "").trim();
   if (!raw) return { readings: [], cached: false, costDollars: 0, ms: 0 };
@@ -129,7 +129,7 @@ export async function readingsFor(input: string, lang: string, apiKey: string): 
     }
   }
 
-  const r = await gemini(
+  const r = await geminiVia(
     AMBIGUITY_MODEL,
     `${AMBIGUITY_INSTRUCTION}\n\nThe reader's language for "why" is ${lang}.\n\nINPUT:\n${raw}`,
     {

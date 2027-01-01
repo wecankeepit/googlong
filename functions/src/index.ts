@@ -1,6 +1,8 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { FieldValue, type DocumentSnapshot } from "firebase-admin/firestore";
 import { defineBoolean, defineSecret } from "firebase-functions/params";
+import type { GeminiAccess } from "./geminiRoute.js";
+import { planAsk, together, type PlanAsk } from "./plans.js";
 import {
   addUsage,
   countWords,
@@ -14,7 +16,8 @@ import {
   snippetOf,
   wholeDb,
 } from "./common.js";
-import { asVisitor, isVisitorLane, ofCaller, overLimit, readKeys, visitor, withoutKeys, ALL_SPENT, busyMeter } from "./lane.js";
+import { randomBytes } from "node:crypto";
+import { asVisitor, guestCount, guestUid, isGuest, isVisitorLane, ofCaller, overLimit, readKeys, visitor, withoutKeys, ALL_SPENT, DAILY, GUEST_DAYS, busyMeter } from "./lane.js";
 import { exaSearch } from "./adapters/exa.js";
 import { serperSearch, serperSiteSearch } from "./adapters/serper.js";
 import { marginaliaSearch, marginaliaSiteSearch } from "./adapters/marginalia.js";
@@ -57,6 +60,8 @@ import { domainInventory as readDomainInventory, newestCrawls, normaliseDomain, 
 import { cancelClone, CORPUS_BUCKET, WORKER_TIMEOUT_S, enqueue as enqueueClone, failRun, runBatch, startClone, type CloneField } from "./clone.js";
 import { cancelList, failList, runListBatch, startList, type ListingField } from "./listing.js";
 import { domainFacetsAnswer, refreshMap, type FacetUrlsResponse, type FacetsResponse, type MapRecord } from "./domainMap.js";
+import { FREE_GRADINGS, FREE_USED_UP, askFree, freeModelsReady } from "./freeModels.js";
+import { MARGINALIA_PUBLIC, applePodcasts, booksFromWorks, crossrefSearch, peertubeSearch, wikipediaSearch } from "./adapters/keyless.js";
 import { gcsStore } from "./objectStore.js";
 import { parseScope } from "./scope.js";
 import { onTaskDispatched } from "firebase-functions/v2/tasks";
@@ -100,7 +105,7 @@ import {
 import { loadWorks, type OlDoc } from "./openlibrary.js";
 import { loadWork, PAPER_WORDS_PER_PAGE, type OaWork } from "./openalex.js";
 import { englishMarkers, guessLang } from "./langid.js";
-import { gradeAll, seededShuffle, type Grade, type Verdict } from "./grade.js";
+import { gradeAll, parseReply, seededShuffle, type Grade, type Verdict } from "./grade.js";
 import {
   acceptableLangs,
   baseLang,
@@ -157,6 +162,22 @@ const YOUTUBE_API_KEY = ofCaller(defineSecret("YOUTUBE_API_KEY"));
 const VIMEO_ACCESS_TOKEN = ofCaller(defineSecret("VIMEO_ACCESS_TOKEN"));
 /** Read through `openAlexAuth` (lengthLookup.ts), by every function that asks OpenAlex: search, measure, estimateLength. */
 const OPENALEX_API_KEY = ofCaller(defineSecret("OPENALEX_API_KEY"));
+const BLOOMWINNOW_API_KEY = defineSecret("BLOOMWINNOW_API_KEY");
+
+function textAi(patienceMs: number, inGroups = false): GeminiAccess {
+  if (visitor()) return GEMINI_API_KEY.value();
+  const ask = planAsk({ key: () => BLOOMWINNOW_API_KEY.value(), patienceMs });
+  if (!inGroups) return { plan: ask };
+  let shared = groups.get(patienceMs);
+  if (!shared) groups.set(patienceMs, (shared = together(ask)));
+  return { plan: shared };
+}
+const groups = new Map<number, PlanAsk>();
+/** A picker's or a wording's call keeps the reader from searching: past this the search goes on without it. */
+const BRIEFLY_MS = 25_000;
+const SUMMARY_MS = 150_000;
+const GRADING_MS = 230_000;
+
 if (isVisitorLane()) openAlexKeyFrom(() => OPENALEX_API_KEY.value());
 
 function requireAllowed(email: string | undefined, verified: boolean | undefined) {
@@ -529,6 +550,28 @@ interface SearchResponse {
 }
 
 function availableSources(): Record<SourceName, boolean> {
+  const has = {
+    exa: keyPresent(EXA_API_KEY.value()),
+    serper: keyPresent(SERPER_API_KEY.value()),
+  };
+  // A visitor's search stands on services that ask for no key wherever they brought none (adapters/keyless.ts).
+  if (visitor())
+    return {
+      exa: has.exa,
+      google: has.serper,
+      marginalia: true,
+      books: true,
+      video: true,
+      scholar: true,
+      ia_scholar: false,
+      podcast: true,
+      captions: keyPresent(FILMOT_RAPIDAPI_KEY.value()),
+      tv: true,
+      film: has.serper || has.exa,
+      archive: true,
+      // Only where nothing of theirs searches the whole web: with that, it finds these articles anyway.
+      wikipedia: !has.serper && !has.exa,
+    };
   return {
     exa: keyPresent(EXA_API_KEY.value()),
     google: keyPresent(SERPER_API_KEY.value()),
@@ -538,8 +581,8 @@ function availableSources(): Record<SourceName, boolean> {
     video: keyPresent(SERPER_API_KEY.value()),
     scholar: keyPresent(SERPER_API_KEY.value()),
     // The queue needs no key: the mini holds its own credential (contract §1).
-    ia_scholar: !visitor(),
-    podcast: !visitor(),
+    ia_scholar: true,
+    podcast: true,
     captions: keyPresent(FILMOT_RAPIDAPI_KEY.value()),
     // GDELT needs no key.
     tv: true,
@@ -547,6 +590,7 @@ function availableSources(): Record<SourceName, boolean> {
     film: keyPresent(SERPER_API_KEY.value()) || keyPresent(EXA_API_KEY.value()),
     // Anonymous, and asked only when ticked (`OPT_IN_SOURCES`).
     archive: true,
+    wikipedia: false,
   };
 }
 
@@ -673,9 +717,11 @@ function quotaReserveStatus(q: FilmotQuota | null): string {
  * quodb list was built and then never included.
  */
 const SOURCE_ENGINES: Partial<Record<SourceName, string[]>> = {
-  video: ["google_videos", "youtube", "vimeo"],
+  video: ["google_videos", "youtube", "vimeo", "peertube"],
   film: ["film_serper", "film_exa", "quodb"],
-  podcast: ["tapesearch_phrase", "tapesearch_terms"],
+  podcast: ["tapesearch_phrase", "tapesearch_terms", "apple_podcasts"],
+  books: ["open_library"],
+  scholar: ["crossref"],
 };
 
 /**
@@ -685,6 +731,9 @@ const SOURCE_ENGINES: Partial<Record<SourceName, string[]>> = {
  * than a rule of ours.
  */
 const GATED_SOURCES: SourceName[] = ["exa", "video", "film", "captions", "tv", "archive"];
+/** Crossref and Apple answer with whatever is near, unlike the engines they stand in for. */
+const LOOSE_ENGINES = new Set(["crossref", "apple_podcasts"]);
+const isGated = (src: SourceName, hits: SourceResult[]) => GATED_SOURCES.includes(src) || hits.some((h) => h.engines?.some((e) => LOOSE_ENGINES.has(e)));
 
 /**
  * Engines whose index requires every term, so a hit of theirs matches by construction even
@@ -705,6 +754,7 @@ const TRUSTED_SOURCES: SourceName[] = [
   "scholar",
   "marginalia",
   "ia_scholar",
+  "wikipedia",
   // Tapesearch is asked in the site's exact-phrase mode, so a hit contains every term by
   // construction — adjacent and in order, which is stricter than Google's all-terms. It clears
   // the "no hit Google would not surface" floor without an evidence gate, and gating it would
@@ -887,6 +937,7 @@ async function runSources(
     tv: [],
     film: [],
     archive: [],
+    wikipedia: [],
   };
   // Parsed once: every source gates against the same reading of the query.
   const parsed = parseQuery(params.query);
@@ -1402,6 +1453,17 @@ async function runSources(
         bySource.captions = r.results;
         filmotQuota = r.quota;
         short.push(r.results.length === 0);
+      } else if (src === "wikipedia") {
+        bySource.wikipedia = await wikipediaSearch(asked(src, "wikipedia", params.query), params.numResults, params.language, round.page);
+        short.push(bySource.wikipedia.length < params.numResults);
+      } else if (src === "podcast" && visitor()) {
+        if (round.page > 1) {
+          notAsked(src, "asked once per search, not in later rounds");
+          return;
+        }
+        noteAlternatives(src);
+        bySource.podcast = await applePodcasts(asked(src, "apple_podcasts", single.q), KEYLESS_LOOSE_N);
+        short.push(bySource.podcast.length === 0);
       } else if (src === "podcast") {
         // Tapesearch's cadence on the mini is an 8 s gap and 30 an hour, and an episode
         // fetch costs one of those too, so a search takes one page and no expansion rounds.
@@ -1491,11 +1553,23 @@ async function runSources(
           // Whatever happened, Tapesearch may now take the claim.
           releaseIa();
         }
+      } else if (src === "scholar" && visitor() && !keyPresent(keys.serper)) {
+        noteAlternatives(src);
+        bySource.scholar = await crossrefSearch(asked(src, "crossref", single.q), KEYLESS_LOOSE_N, round.page);
+        short.push(bySource.scholar.length === 0);
       } else if (src === "scholar") {
         // A paper has no domain we rank, so a cse window does not apply; paging does.
         bySource.scholar = await scholarSearch(asked(src, "serper-scholar", params.query), keys.serper, round.page);
         serperScholarCalls = 1;
         short.push(bySource.scholar.length === 0);
+      } else if (src === "video" && visitor() && !keyPresent(keys.serper) && !keyPresent(keys.youtube) && !keyPresent(keys.vimeo)) {
+        if (round.page > 1) {
+          notAsked(src, "asked once per search, not in later rounds");
+          return;
+        }
+        noteAlternatives(src);
+        bySource.video = await peertubeSearch(asked(src, "peertube", single.q), KEYLESS_LOOSE_N);
+        short.push(bySource.video.length === 0);
       } else if (src === "video") {
         // Three engines answer the one video source: Google's video tab (the mini, or Serper
         // as its fallback), YouTube's own API, and Vimeo's. Their results merge on the
@@ -1575,7 +1649,8 @@ async function runSources(
             console.warn("onebrowser videos fell back", onebrowserFallbacks.video);
           }
         }
-        if (!fromMini && engines.google) {
+        const google = engines.google && (!visitor() || keyPresent(keys.serper));
+        if (!fromMini && google) {
           bySource.video = await videoSearch(asked(src, "serper", params.query), keys.serper, round.page);
           serperVideoCalls = 1;
         }
@@ -1589,6 +1664,15 @@ async function runSources(
          */
         bySource.video = interleave([bySource.video, fromYoutube, fromVimeo]);
         short.push(bySource.video.length === 0);
+      } else if (src === "books" && visitor() && !keyPresent(keys.books)) {
+        if (round.page > 1) {
+          notAsked(src, "asked once per search, not in later rounds");
+          return;
+        }
+        const found = await works;
+        if (!found) throw new Error("Open Library did not answer");
+        bySource.books = booksFromWorks(found, asked(src, "open_library", params.query), CSE_NARROW_N);
+        short.push(bySource.books.length < CSE_NARROW_N);
       } else if (src === "books") {
         // Books have no domain, so a cse rank window does not apply to them; paging and
         // the user's filters do.
@@ -1607,6 +1691,10 @@ async function runSources(
         // the answers unioned, which is what OR means. Branch order is preserved through the
         // dedupe, so the per-engine numbering below reads as branch one, then branch two.
         const { branches, capped } = queryBranches(parsed);
+        if (cse && keys.marginalia === MARGINALIA_PUBLIC) {
+          notAsked(src, "a curated search asks Marginalia once per site, which takes a key of your own");
+          return;
+        }
         if (capped) notes[src] = `first 3 of the OR branches`;
         const seenUrl = new Set<string>();
         const merged: SourceResult[] = [];
@@ -1712,7 +1800,7 @@ async function runSources(
       // way — Tapesearch and Yarn in particular return hits matching a single term.
       if (gateApplies(parsed)) {
         const before = bySource[src].length;
-        if (GATED_SOURCES.includes(src)) {
+        if (isGated(src, bySource[src])) {
           // GDELT was asked a trimmed question — five words at most — so it is held to the
           // terms actually searched rather than to the ones it never saw.
           const q = src === "tv" && tvPhrase ? parseQuery(tvPhrase) : parsed;
@@ -1845,6 +1933,7 @@ function merge(bySource: Record<SourceName, SourceResult[]>): {
     tv: [],
     film: [],
     archive: [],
+    wikipedia: [],
   };
 
   // Secondary identity: sources return the same article under alias URLs (Wikipedia
@@ -2105,7 +2194,7 @@ function toResultItem(
             : null
           : m.text
             ? countWords(m.text)
-            : null,
+            : (m.words ?? null),
     ...(m.truncated ? { truncated: true } : {}),
     snippet: m.text ? snippetOf(m.text) : m.snippet,
     source: m.sources[0],
@@ -2118,7 +2207,7 @@ function toResultItem(
         ? false
         : m.kind === "film"
           ? !m.durationSec && !m.text
-          : !m.text,
+          : !m.text && m.words === undefined,
     format: m.format,
     cseRank: rankByUrl?.get(m.url),
     cseMatch: matchByUrl?.get(m.url),
@@ -2159,6 +2248,9 @@ function toResultItem(
 
 /** Hits asked of the Internet Archive; "fetch more" raises it with the rest, to 50. */
 const ARCHIVE_N = 20;
+
+/** Asked of an engine that matches loosely, so that enough is left after the evidence gate. */
+const KEYLESS_LOOSE_N = 40;
 
 /** Its hold after a refusal is one document, so every instance obeys it. */
 const archiveDeps: ArchiveDeps = {
@@ -2563,7 +2655,7 @@ export const search = onCall<SearchRequest, Promise<SearchResponse>, SearchChunk
     const keys = {
       exa: EXA_API_KEY.value(),
       serper: SERPER_API_KEY.value(),
-      marginalia: MARGINALIA_API_KEY.value(),
+      marginalia: MARGINALIA_API_KEY.value() || (visitor() ? MARGINALIA_PUBLIC : ""),
       books: BOOKS_API_KEY.value(),
       filmot: FILMOT_RAPIDAPI_KEY.value(),
       youtube: YOUTUBE_API_KEY.value(),
@@ -2743,6 +2835,7 @@ export const search = onCall<SearchRequest, Promise<SearchResponse>, SearchChunk
       tv: [],
       film: [],
       archive: [],
+    wikipedia: [],
     };
     let status: Record<string, SourceStatus> = Object.fromEntries(
       notCurated.map((s) => [s, "skipped"])
@@ -3499,8 +3592,8 @@ interface EnrichResponse {
 export const enrich = onCall<EnrichRequest, Promise<EnrichResponse>>(
   {
     region: REGION,
-    secrets: [GEMINI_API_KEY, EXA_API_KEY],
-    timeoutSeconds: 60,
+    secrets: [BLOOMWINNOW_API_KEY, EXA_API_KEY],
+    timeoutSeconds: 180,
     memory: "512MiB",
     concurrency: 80,
   },
@@ -3511,6 +3604,7 @@ export const enrich = onCall<EnrichRequest, Promise<EnrichResponse>>(
     if (!/^https?:\/\//.test(url) || !query) {
       throw new HttpsError("invalid-argument", "url and query required");
     }
+    const ai = textAi(SUMMARY_MS, true);
     const title = (request.data.title ?? "").slice(0, 200);
 
     const d = request.data;
@@ -3521,14 +3615,14 @@ export const enrich = onCall<EnrichRequest, Promise<EnrichResponse>>(
     const snippet = typeof d.snippet === "string" ? d.snippet.slice(0, 2_000) : "";
     const r =
       d.snippetOnly === true
-        ? await enrichFromSnippet(url, query, title, snippet, GEMINI_API_KEY.value(), lang)
+        ? await enrichFromSnippet(url, query, title, snippet, ai, lang)
         : d.kind === "broadcast"
         ? await enrichBroadcast(
             url,
             query,
             title,
             { station: d.station?.slice(0, 80), snippets: d.snippets?.slice(0, 12) },
-            GEMINI_API_KEY.value(),
+            ai,
             lang
           )
         : d.kind === "podcast"
@@ -3537,7 +3631,7 @@ export const enrich = onCall<EnrichRequest, Promise<EnrichResponse>>(
             query,
             title,
             { show: d.show?.slice(0, 200), matchTimestampSec: d.matchTimestampSec ?? null },
-            GEMINI_API_KEY.value(),
+            ai,
             lang
           )
         : d.kind === "paper"
@@ -3553,7 +3647,7 @@ export const enrich = onCall<EnrichRequest, Promise<EnrichResponse>>(
               oaUrls: Array.isArray(d.oaUrls) ? d.oaUrls.slice(0, 3) : undefined,
               pages: d.pages,
             },
-            GEMINI_API_KEY.value(),
+            ai,
             EXA_API_KEY.value(),
             lang,
             snippet
@@ -3570,7 +3664,7 @@ export const enrich = onCall<EnrichRequest, Promise<EnrichResponse>>(
               durationSec: d.durationSec ?? null,
               transcripts: d.transcripts !== false,
             },
-            GEMINI_API_KEY.value(),
+            ai,
             EXA_API_KEY.value(),
             lang
           )
@@ -3589,19 +3683,19 @@ export const enrich = onCall<EnrichRequest, Promise<EnrichResponse>>(
               pageCountSuspect: d.pageCountSuspect,
               categories: d.categories?.slice(0, 12),
             },
-            GEMINI_API_KEY.value(),
+            ai,
             lang
           )
         : await enrichOne(
             url,
             query,
             title,
-            GEMINI_API_KEY.value(),
+            ai,
             EXA_API_KEY.value(),
             lang,
             snippet
           );
-    if (r.calls > 0) await addUsage({ geminiCalls: r.calls, geminiCostDollars: r.costDollars });
+    if (r.costDollars > 0) await addUsage({ geminiCalls: r.calls, geminiCostDollars: r.costDollars });
     return {
       domainSummary: r.domainSummary,
       page: r.page,
@@ -3651,8 +3745,8 @@ interface GradeResponse {
 export const grade = onCall<GradeRequest, Promise<GradeResponse>>(
   {
     region: REGION,
-    secrets: [GEMINI_API_KEY],
-    timeoutSeconds: 120,
+    secrets: [BLOOMWINNOW_API_KEY],
+    timeoutSeconds: 260,
     memory: "512MiB",
     concurrency: 40,
   },
@@ -3706,7 +3800,37 @@ export const grade = onCall<GradeRequest, Promise<GradeResponse>>(
     // partly a restatement of the retrieval rank it is supposed to be independent of.
     let run: Awaited<ReturnType<typeof gradeAll>>;
     try {
-      run = await gradeAll(query, lang, candidates, GEMINI_API_KEY.value(), { shuffle: key });
+      const own = visitor() ? GEMINI_API_KEY.value() : "";
+      if (own) run = await gradeAll(query, lang, candidates, own, { shuffle: key });
+      else {
+        // A binder that fails is a binder without grades, so why it did is kept here: when none came back, that is the answer.
+        let why: unknown = null;
+        const noting = (ask: PlanAsk): PlanAsk => async (prompt) => {
+          try {
+            return await ask(prompt);
+          } catch (e) {
+            why = e;
+            throw e;
+          }
+        };
+        if (!visitor()) {
+          const { plan } = textAi(GRADING_MS) as { plan: PlanAsk };
+          // One pass: a second one, for what the first left out, could outlast the page's patience.
+          run = await gradeAll(query, lang, candidates, { plan: noting(plan) }, { shuffle: key, once: true });
+        } else {
+          if (!freeModelsReady()) throw new HttpsError("failed-precondition", "This needs a Gemini key.");
+          const free = noting(async (prompt) => {
+            await countFreeGrading();
+            return askFree(prompt, (text) => {
+              if (!parseReply(text)?.verdicts.length) throw new Error("no verdicts in the answer");
+              return text;
+            });
+          });
+          run = await gradeAll(query, lang, candidates.slice(0, FREE_AT_ONCE), { free }, { shuffle: key, brief: true });
+        }
+        if (why && Object.keys(run.grades).length === 0)
+          throw why instanceof HttpsError ? why : new HttpsError("unavailable", (why as object).constructor?.name === "UsedUp" ? FREE_USED_UP : "No free AI answered just now, so these results are not graded.");
+      }
     } catch (e) {
       // A failed stage is a fact about the search: written, then rethrown unchanged.
       const msg = withoutKeys(e instanceof Error ? e.message : String(e));
@@ -3715,7 +3839,7 @@ export const grade = onCall<GradeRequest, Promise<GradeResponse>>(
       if (ev) await ref.update({ traceStages: FieldValue.arrayUnion(ev) }).catch((w) => console.warn("grade trace write failed", w));
       throw e;
     }
-    if (run.calls > 0) {
+    if (run.costDollars > 0) {
       await addUsage({ geminiCalls: run.calls, geminiCostDollars: run.costDollars });
     }
     // The restatement is only produced by a model call, so a search whose hits are all already
@@ -3820,7 +3944,7 @@ interface DeriveResponse {
 export const derive = onCall<DeriveRequest, Promise<DeriveResponse>>(
   {
     region: REGION,
-    secrets: [GEMINI_API_KEY],
+    secrets: [BLOOMWINNOW_API_KEY],
     timeoutSeconds: 60,
     memory: "256MiB",
     concurrency: 40,
@@ -3834,7 +3958,7 @@ export const derive = onCall<DeriveRequest, Promise<DeriveResponse>>(
         ? request.data.language.trim().slice(0, 35)
         : "en";
 
-    const d = await deriveQueries(input, lang, GEMINI_API_KEY.value(), {
+    const d = await deriveQueries(input, lang, textAi(BRIEFLY_MS, true), {
       crossScript: request.data?.crossScript === true,
     });
     if (d.costDollars > 0) {
@@ -3918,8 +4042,8 @@ function poolHash(urls: string[]): string {
 export const round2 = onCall<Round2Request, Promise<Round2Response>>(
   {
     region: REGION,
-    secrets: [GEMINI_API_KEY],
-    timeoutSeconds: 120,
+    secrets: [BLOOMWINNOW_API_KEY],
+    timeoutSeconds: 540,
     memory: "512MiB",
     concurrency: 20,
   },
@@ -4053,7 +4177,7 @@ export const round2 = onCall<Round2Request, Promise<Round2Response>>(
             query,
             c.title,
             c.snippet ?? "",
-            GEMINI_API_KEY.value(),
+            textAi(90_000, true),
             lang
           ).catch(() => null);
           return { url: c.url, page: r?.page ?? null, cost: r?.costDollars ?? 0, calls: r?.calls ?? 0 };
@@ -4076,14 +4200,14 @@ export const round2 = onCall<Round2Request, Promise<Round2Response>>(
 
     let run: Awaited<ReturnType<typeof gradeRound2>>;
     try {
-      run = await gradeRound2(query, lang, cards, GEMINI_API_KEY.value());
+      run = await gradeRound2(query, lang, cards, textAi(GRADING_MS));
     } catch (e) {
       const msg = withoutKeys(e instanceof Error ? e.message : String(e));
       const code = errorCode(e);
       await recordStage({ stage: "round2", outcome: "failed", returned: cards.length, calls: prepassCalls, reason: msg.slice(0, 160), ...(code ? { status: code } : {}) });
       throw e;
     }
-    if (run.calls + prepassCalls > 0) {
+    if (run.cost + prepassCost > 0) {
       await addUsage({
         geminiCalls: run.calls + prepassCalls,
         geminiCostDollars: run.cost + prepassCost,
@@ -4142,13 +4266,6 @@ const SEATS_ENABLED = defineBoolean("SEATS_ENABLED", { default: false });
 const BLOOMWINNOW_ENABLED = defineBoolean("BLOOMWINNOW_ENABLED", { default: false });
 /** While true, chatgpt.com is offered and asked in `chat`, never `work` (seatflow.ts `heldModeFor`). */
 const CHATGPT_WORK_HOLD = defineBoolean("CHATGPT_WORK_HOLD", { default: false });
-/**
- * The bloomwinnow API key (`bw_…`). Declared only on `seatCatalog` (`GET /v1/key`), `seatAsk` and
- * `seatStatus`, the callables that make the HTTP calls; read only inside them, only while
- * `BLOOMWINNOW_ENABLED` is on, never logged. Those three cannot be deployed until the secret exists.
- */
-const BLOOMWINNOW_API_KEY = defineSecret("BLOOMWINNOW_API_KEY");
-
 /** The bloomwinnow client for this call, or null while the switch is off (then no key is read). */
 const bloomwinnow = () => (BLOOMWINNOW_ENABLED.value() ? bwClient({ fetch: (url, init) => fetch(url, init), key: () => BLOOMWINNOW_API_KEY.value() }) : null);
 
@@ -4686,8 +4803,8 @@ interface AmbiguityResponse {
 export const ambiguity = onCall<AmbiguityRequest, Promise<AmbiguityResponse>>(
   {
     region: REGION,
-    secrets: [GEMINI_API_KEY],
-    timeoutSeconds: 30,
+    secrets: [BLOOMWINNOW_API_KEY],
+    timeoutSeconds: 60,
     memory: "256MiB",
     concurrency: 40,
   },
@@ -4699,7 +4816,7 @@ export const ambiguity = onCall<AmbiguityRequest, Promise<AmbiguityResponse>>(
       typeof request.data?.language === "string" && request.data.language.trim()
         ? request.data.language.trim().slice(0, 35)
         : "en";
-    const r = await readingsFor(input, lang, GEMINI_API_KEY.value());
+    const r = await readingsFor(input, lang, textAi(BRIEFLY_MS, true));
     if (r.costDollars > 0) await addUsage({ geminiCalls: 1, geminiCostDollars: r.costDollars });
     console.log(
       `ambiguity: "${input.slice(0, 60)}" → ${r.readings.length} readings, ` +
@@ -4747,8 +4864,8 @@ interface ColumnsResponse {
 export const columns = onCall<ColumnsRequest, Promise<ColumnsResponse>>(
   {
     region: REGION,
-    secrets: [GEMINI_API_KEY],
-    timeoutSeconds: 30,
+    secrets: [BLOOMWINNOW_API_KEY],
+    timeoutSeconds: 60,
     memory: "256MiB",
     concurrency: 40,
   },
@@ -4761,7 +4878,7 @@ export const columns = onCall<ColumnsRequest, Promise<ColumnsResponse>>(
         ? request.data.language.trim().slice(0, 35)
         : "en";
 
-    const key = GEMINI_API_KEY.value();
+    const key = textAi(BRIEFLY_MS, true);
     const [cols, amb] = await Promise.all([
       columnsFor(input, lang, key),
       readingsFor(input, lang, key),
@@ -5090,12 +5207,17 @@ export const duoRetry = onCall<DuoStatusRequest, Promise<{ requeued: boolean; re
 
 // ---------- everybody's own keys ----------
 
+/** Results one free grading takes, the most relevant first: what `packBinders` puts in one call. */
+const FREE_AT_ONCE = 40;
+
 /** What a visitor may ask for, by the name the page knows it by. Not here: the panel, whole domains and the home machine (PLAN says why). */
 const FOR_VISITORS = { search, estimateLength, measure, enrich, grade, derive, round2, ambiguity, columns, saveCseSet, history, pageText, traceAppend, usage };
 type VisitorOp = keyof typeof FOR_VISITORS;
 
 interface VisitorRequest {
   op: string;
+  /** Not signed in: the random number this browser is known by (`guestUid`, lane.ts). Ignored beside an account. */
+  guest?: unknown;
   data?: unknown;
   /** The visitor's own keys, from their browser. Held for this call only (lane.ts). */
   keys?: unknown;
@@ -5104,43 +5226,90 @@ interface VisitorRequest {
 /** Calls today by person, in this instance's memory: a page makes dozens at once, too many for one document to count. */
 const callsToday = { day: "", by: new Map<string, number>() };
 
+const inDays = (n: number) => new Date(Date.now() + n * 86_400_000);
+const today = () => new Date().toISOString().slice(0, 10);
+
+/** The day's salt for guests' addresses: random, the same for all instances, and gone with the day's count (`expireAt`). */
+let salt = { day: "", value: "" };
+async function saltToday(): Promise<string> {
+  const day = today();
+  if (salt.day !== day) {
+    const ref = wholeDb.collection("limits").doc(day);
+    const value = await wholeDb.runTransaction(async (tx) => {
+      const known = (await tx.get(ref)).data()?.salt as string | undefined;
+      if (known) return known;
+      const made = randomBytes(32).toString("hex");
+      tx.set(ref, { salt: made, expireAt: inDays(3) }, { merge: true });
+      return made;
+    });
+    salt = { day, value };
+  }
+  return salt.value;
+}
+
 /** Counts this call against the day (`DAILY`, lane.ts): searches in the database, for the person and for everybody. */
-async function countCall(uid: string, isSearch: boolean) {
-  const day = new Date().toISOString().slice(0, 10);
+async function countCall(who: string, isSearch: boolean) {
+  const guest = who.startsWith("guest_");
+  const day = today();
   if (callsToday.day !== day) {
     callsToday.day = day;
     callsToday.by.clear();
   }
-  const calls = callsToday.by.get(uid) ?? 0;
-  callsToday.by.set(uid, calls + 1);
+  const calls = callsToday.by.get(who) ?? 0;
+  callsToday.by.set(who, calls + 1);
   const refuse = (why: string | null) => {
     if (why) throw new HttpsError("resource-exhausted", why);
   };
-  if (!isSearch) return refuse(overLimit({ call: calls }, {}));
-  const refs = [wholeDb.collection("limits").doc(`${day}_${uid}`), wholeDb.collection("limits").doc(day)];
+  if (!isSearch) return refuse(overLimit({ call: calls }, {}, guest));
+  const limits = wholeDb.collection("limits");
+  const refs = [limits.doc(`${day}_${who}`), limits.doc(day)];
   refuse(
     await wholeDb.runTransaction(async (tx) => {
       const [mine, all] = (await tx.getAll(...refs)).map((s) => (s.data()?.search as number) ?? 0);
-      const why = overLimit({ call: calls, search: mine }, { search: all });
-      if (!why) for (const r of refs) tx.set(r, { search: FieldValue.increment(1), expireAt: new Date(Date.now() + 3 * 86_400_000) }, { merge: true });
+      const why = overLimit({ call: calls, search: mine }, { search: all }, guest);
+      if (!why) for (const r of refs) tx.set(r, { search: FieldValue.increment(1), expireAt: inDays(3) }, { merge: true });
       return why;
     })
   );
 }
 
+/** One free grading of the day's (`FREE_GRADINGS`), or a refusal in words. */
+async function countFreeGrading() {
+  const ref = wholeDb.collection("limits").doc(today());
+  const spent = await wholeDb.runTransaction(async (tx) => {
+    if ((((await tx.get(ref)).data()?.graded as number) ?? 0) >= FREE_GRADINGS) return true;
+    tx.set(ref, { graded: FieldValue.increment(1), expireAt: inDays(3) }, { merge: true });
+    return false;
+  });
+  if (spent) throw new HttpsError("resource-exhausted", FREE_USED_UP);
+}
+
+/** Guests whose last search is `GUEST_DAYS` old are forgotten, some of them with each search somebody makes. */
+async function sweepGuests() {
+  const old = await wholeDb.collection("guests").where("until", "<", new Date()).limit(3).get();
+  for (const d of old.docs) {
+    if (!isGuest(d.id)) continue;
+    await wholeDb.recursiveDelete(wholeDb.collection("visitors").doc(d.id));
+    await d.ref.delete();
+  }
+}
+
 /** What all the instances have worked today, counted in the visitors' database. */
 const atWork = busyMeter(async (seconds) => {
-  const ref = wholeDb.collection("limits").doc(new Date().toISOString().slice(0, 10));
-  await ref.set({ seconds: FieldValue.increment(seconds), expireAt: new Date(Date.now() + 3 * 86_400_000) }, { merge: true });
+  const ref = wholeDb.collection("limits").doc(today());
+  await ref.set({ seconds: FieldValue.increment(seconds), expireAt: inDays(3) }, { merge: true });
   return ((await ref.get()).data()?.seconds as number) ?? 0;
 });
 
 const visitorDoor = onCall<VisitorRequest, Promise<unknown>, SearchChunk>(
   { region: REGION, timeoutSeconds: 120, heartbeatSeconds: 4, memory: "1GiB", cpu: 1, concurrency: 20, maxInstances: 2 },
   async (request, stream) => {
-    const uid = request.auth?.uid;
     const { email, email_verified: verified } = request.auth?.token ?? {};
-    if (!uid || !email || !verified) throw new HttpsError("unauthenticated", "Sign in with Google first.");
+    const account = request.auth?.uid && email && verified ? request.auth.uid : null;
+    // A sign-in this door does not take is refused, and never turned into a guest.
+    const guest = request.auth ? null : guestUid(request.data?.guest);
+    const uid = account ?? guest;
+    if (!uid) throw new HttpsError("unauthenticated", "Sign in with Google first.");
     const op = typeof request.data?.op === "string" ? request.data.op : "";
     if (op === "who") {
       try {
@@ -5152,6 +5321,7 @@ const visitorDoor = onCall<VisitorRequest, Promise<unknown>, SearchChunk>(
     }
     if (!isVisitorLane()) throw new HttpsError("failed-precondition", "This function runs under the name visitor only.");
     if (op === "forget") {
+      if (guest) await wholeDb.collection("guests").doc(uid).delete();
       await wholeDb.recursiveDelete(wholeDb.collection("visitors").doc(uid));
       return { forgotten: true };
     }
@@ -5162,9 +5332,16 @@ const visitorDoor = onCall<VisitorRequest, Promise<unknown>, SearchChunk>(
     return atWork.run(
       () => new HttpsError("resource-exhausted", ALL_SPENT),
       async () => {
-        await countCall(uid, op === "search");
-        return asVisitor({ uid, keys: readKeys(keys) }, () => handler.run({ ...request, data: data ?? {} }, stream));
-      }
+        await countCall(guest ? guestCount(request.rawRequest?.headers?.["x-forwarded-for"], await saltToday()) : uid, op === "search");
+        if (op === "search") {
+          if (guest) await wholeDb.collection("guests").doc(uid).set({ until: inDays(GUEST_DAYS) });
+          await sweepGuests().catch((e) => console.warn("guests: not swept", e));
+        }
+        // The handlers go by `auth`; a guest's is their own part and nobody's account.
+        const auth = guest ? { uid, token: {} } : request.auth;
+        return asVisitor({ uid, keys: readKeys(keys) }, () => handler.run({ ...request, auth, data: data ?? {} }, stream));
+      },
+      guest ? DAILY.all.guestSeconds : DAILY.all.seconds
     );
   }
 );

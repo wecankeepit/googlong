@@ -15,7 +15,7 @@ export const CSE_MODALITIES: CseModality[] = ["web", "video", "film", "paper"];
  * that could window it, which is exactly why cse mode cannot search it.
  */
 export const MODALITIES: Record<string, SourceName[]> = {
-  web: ["exa", "google", "marginalia"],
+  web: ["exa", "google", "marginalia", "wikipedia"],
   video: ["video", "captions"],
   paper: ["scholar", "ia_scholar"],
   // Film is its own modality, as books are beside web: a transcript is not a video.

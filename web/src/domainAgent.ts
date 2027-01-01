@@ -71,6 +71,8 @@ export interface DomainAgentRequest {
   model?: string;
   language?: string;
   noGrade?: boolean;
+  /** The reader pressed for it knowing the cost; without it the server refuses, since this one is paid on the Gemini key. */
+  paid?: boolean;
   /** Only these branches of the corpus (PLAN, "The domain map"); absent is the whole corpus. */
   scope?: Scope;
 }
@@ -97,7 +99,8 @@ export async function runDomainSearch(
   onStep: (s: DomainAgentStep) => void,
   signal?: AbortSignal
 ): Promise<DomainAgentResponse> {
-  const res = await domainAgentFn.stream(req, { signal });
+  // Called by one button only, whose words name the cost.
+  const res = await domainAgentFn.stream({ ...req, paid: true }, { signal });
   const settled = res.data.then(
     (d) => ({ ok: true as const, d }),
     (e) => ({ ok: false as const, e })

@@ -371,8 +371,10 @@ export default function DomainSearch({ domain, query, language = "en", wpm = 238
             ? `Reading the ${state.est.docs.toLocaleString()} pages under ${scopeLabel(scope)}${state.est.corpusDocs !== undefined ? ` (of ${state.est.corpusDocs.toLocaleString()} in ${domain})` : ""}`
             : `Reading all ${state.est.docs.toLocaleString()} pages of ${domain}`}{" "}
           for this is estimated at <strong>{usd(state.est.estimateUsd)}</strong>
-          {onPlan ? " of your plan's allowance" : ""}, over the {usd(state.est.ceilingUsd)} a search may {onPlan ? "take" : "spend"} without
-          asking. {readerSentence(state.est)} Nothing has been spent.
+          {onPlan
+            ? ` of your plan's allowance, over the ${usd(state.est.ceilingUsd)} a search may take without asking.`
+            : ", paid on your Gemini key, which is never used without asking."}{" "}
+          {readerSentence(state.est)} Nothing has been spent.
         </p>
         <div className="domainActions">
           <button

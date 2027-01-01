@@ -1,6 +1,6 @@
 // The page's side of the visitors' lane (src/lane.ts): which function a call goes to, and where the keys are.
 import { strict as assert } from "node:assert";
-import { laneOf, loadKeys, notForVisitor, saveKeys, visitorCalls } from "../src/lane.ts";
+import { GUEST, forgetMe, guestNumber, laneOf, loadKeys, notForVisitor, saveKeys, takeGuestKeys, visitorCalls } from "../src/lane.ts";
 
 const store = () => {
   const m = new Map();
@@ -16,8 +16,9 @@ s.setItem("googlong.keys.u1", "not json");
 assert.deepEqual(loadKeys("u1", s), {});
 
 assert.match(notForVisitor("seatAsk", {}), /owner/);
-assert.match(notForVisitor("grade", { exa: "x" }), /Gemini/);
-assert.equal(notForVisitor("grade", { gemini: "x" }), null);
+assert.match(notForVisitor("enrich", { exa: "x" }), /Gemini/);
+assert.equal(notForVisitor("enrich", { gemini: "x" }), null);
+assert.equal(notForVisitor("grade", {}), null, "free AI grades for who has no key");
 assert.equal(notForVisitor("search", {}), null);
 
 const f = store();
@@ -46,4 +47,22 @@ owner = true;
 uid = "o";
 await search({ query: "q" });
 assert.deepEqual(calls.at(-1), ["search", { query: "q" }], "the owner's calls are as they were");
+uid = null;
+calls.length = 0;
+await search({ query: "q" });
+const mine = guestNumber(g);
+assert.match(mine, /^[0-9a-f]{32}$/);
+assert.deepEqual(calls, [["visitor", { op: "search", data: { query: "q" }, keys: {}, guest: mine }]], "nobody signed in: the visitors' function, by this browser's number");
+await forgetMe();
+assert.deepEqual(calls.at(-1), ["visitor", { op: "forget", guest: mine }]);
+assert.equal(guestNumber(g), mine, "the number stays the same");
+const closed = { getItem: () => { throw new Error("no"); }, setItem: () => { throw new Error("no"); } };
+assert.match(guestNumber(closed), /^[0-9a-f]{32}$/);
+const k = store();
+saveKeys(GUEST, { exa: "from-before" }, k);
+saveKeys("has", { exa: "own" }, k);
+takeGuestKeys("has", k);
+assert.deepEqual([loadKeys("has", k), loadKeys(GUEST, k)], [{ exa: "own" }, { exa: "from-before" }]);
+takeGuestKeys("new", k);
+assert.deepEqual([loadKeys("new", k), loadKeys(GUEST, k)], [{ exa: "from-before" }, {}], "keys entered before signing in go along");
 console.log("ok   the visitors' lane in the page");

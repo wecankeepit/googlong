@@ -83,7 +83,8 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1
 .rangelabel { font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .haverow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; font-size: 13px; }
 .haverow button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
-@media (pointer: coarse) { .haverow button { min-height: 32px; min-width: 32px; } }
+@media (pointer: coarse) { .haverow button, .exampleAbout button.small, .exampleTry button { min-height: 40px; min-width: 40px; } }
+.haverow button:active, .exampleAbout button.small:active, .exampleTry button:active { background: var(--line); color: var(--fg); }
 .rs-track { position: relative; flex: 1 1 220px; min-width: 150px; height: 28px; touch-action: none; cursor: pointer; }
 .rs-rail { position: absolute; top: 12px; left: 0; right: 0; height: 4px; border-radius: 2px; background: var(--line); }
 .rs-fill { position: absolute; top: 12px; height: 4px; border-radius: 2px; background: var(--accent); }
@@ -346,6 +347,10 @@ button.shellCircle:focus-visible { outline: 2px solid var(--accent); outline-off
 .exampleTry { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 4px; }
 .emptyState { min-height: 60vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; }
 .emptyState p { margin: 0; }
+.emptyState:has(+ .welcome) { min-height: 0; padding-top: 6vh; }
+.welcome { max-width: 640px; margin: 20px auto 0; display: flex; flex-direction: column; gap: 12px; }
+.welcome .exampleTry { justify-content: center; }
+.welcomeWays { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 /* On --field, not --surface: the placeholder is muted text, which measures 4.34 on --surface. */
 .simulacrum { width: 100%; max-width: 640px; border: 1px solid var(--line); border-radius: 16px; background: var(--field); padding: 6px; }
 .simulacrum input { width: 100%; border: 0; background: transparent; font-size: 16px; }
@@ -441,7 +446,7 @@ button.scopeClear { border: 0; background: transparent; padding: 0 6px; line-hei
     width: auto !important; height: auto !important; }
   .shellPanel, .shellStrip, .shellCluster { display: none !important; }
   .mainBody { max-width: none; padding: 0; }
-  .emptyState { display: none; }
+  .emptyState, .welcome { display: none; }
 }
 
 /* The right panel's seats (onebrowser). Tokens only, so the contrast audit covers every colour. */

@@ -1,6 +1,6 @@
 import { Fragment, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { adoptServerList, parseVisits, withKey, type Visit } from "./visits";
-import { onAuthStateChanged, type User } from "firebase/auth";
+import { onAuthStateChanged } from "firebase/auth";
 import { blankOther, buildPicker, chosenFrom, otherIn, panelPickOf, pickIn, skipPanel, type Chosen, type Picker } from "./columns";
 import {
   auth,
@@ -49,11 +49,12 @@ import {
   type DuoState,
 } from "./duo";
 import { AskedPanel } from "./AskedPanel";
-import { EmptyState, MapIntro, Wordmark } from "./ShellParts";
+import { EmptyState, MapIntro, Welcome, Wordmark } from "./ShellParts";
+import { SEARCH_HINT } from "./searchHint";
 import { SeatsPanel } from "./SeatsPanel";
 import { DomainPage } from "./DomainPage";
 import { KeysPanel } from "./KeysPanel";
-import { loadKeys, whichLane, type Lane } from "./lane";
+import { GUEST, loadKeys, takeGuestKeys, whichLane, type Lane } from "./lane";
 import { domainFromPath } from "./domains";
 import type { DomainRecord } from "./domains";
 import { DomainHistory } from "./DomainSearch";
@@ -85,6 +86,7 @@ import {
   CATEGORIES,
   DEFAULT_SETTINGS,
   OPT_IN_SOURCES,
+  VISITORS_SOURCES,
   SOURCE_LABELS,
   type EnrichState,
   type MeasureState,
@@ -105,6 +107,13 @@ import { startPromptBox } from "./promptBox.ts";
 const TITLE = document.title || "googlong";
 
 /** The example for visitors, with its listing: loaded only by who isn't signed in. */
+/** Whose page this is. Somebody who isn't signed in is a person here like any other (`GUEST`, lane.ts). */
+type Person = { uid: string; email: string | null };
+const guest: Person = { uid: GUEST, email: null };
+/** The example over paulgraham.com, which asks nothing of any server. */
+const showsExample = () => new URLSearchParams(location.search).has("example");
+const VISITORS_SOURCES_KEY = "googlong.visitorsSources";
+
 const SignedOut = lazy(() => import("./example/SignedOut.tsx"));
 
 const SETTINGS_KEY = "googlong.settings";
@@ -340,6 +349,11 @@ const ENGINE_LABELS: Record<string, string> = {
   ia_scholar: "ia scholar",
   tv: "gdelt",
   archive: "internet archive",
+  wikipedia: "wikipedia",
+  open_library: "open library",
+  crossref: "crossref",
+  apple_podcasts: "apple podcasts",
+  peertube: "peertube",
   film: "film archives",
   video: "video",
 };
@@ -354,7 +368,9 @@ function fmtDate(iso: string | null) {
   if (!iso) return null;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return null;
-  return d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  // A day without an hour is read as midnight UTC, which is still the day before in America.
+  const wholeDay = d.getTime() % 86_400_000 === 0;
+  return d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric", ...(wholeDay ? { timeZone: "UTC" } : {}) });
 }
 
 /**
@@ -537,7 +553,7 @@ function ceilIndexOf(notches: number[], ceiling: number | null): number {
 }
 
 export default function App() {
-  const [user, setUser] = useState<User | null | undefined>(undefined);
+  const [user, setUser] = useState<Person | undefined>(undefined);
   /** Whether this page has been shown to someone who isn't signed in. */
   const signedOut = useRef(false);
   // `initial` first: the settings initializer runs during this render and reads it, so
@@ -808,7 +824,7 @@ export default function App() {
     }
   }, []);
   /** The first layout: the search row always; on a desktop the history and the agentic panel too. */
-  const initialPanels = useCallback(({ isMobile }: { isMobile: boolean }): Side[] => (isMobile ? ["T"] : ["L", "T", "R"]), []);
+  const initialPanels = useCallback(({ isMobile }: { isMobile: boolean }): Side[] => (isMobile ? ["T"] : user?.uid !== GUEST ? ["L", "T", "R"] : history.length ? ["L", "T"] : ["T"]), [user?.uid, history.length]);
   /**
    * B holds the domain map. On a domain page with something to draw (a corpus or a listing) it opens
    * by itself on a desktop, once per domain, when the record arrives — after the first layout, which
@@ -922,19 +938,16 @@ export default function App() {
       if (active)
         unsub = onAuthStateChanged(auth, (u) => {
           // Signing in gets the page anew, because the prompt box was told that it holds nobody's own things.
+          if (u) takeGuestKeys(u.uid);
           if (u && signedOut.current) return location.reload();
           signedOut.current = !u;
-          startPromptBox(!!u);
+          startPromptBox(!!u || !showsExample(), !!u);
           // Firebase emits a fresh User object on every token refresh. Replacing state with an
           // equal-but-new object is what re-ran the search effect and doubled every query.
           //
-          // `prev !== undefined` first, and not merely for tidiness: this state has three
-          // values, and `undefined` ("still resolving") is not `null` ("signed out"). Comparing
-          // uids alone conflated them, because `undefined?.uid` and `null?.uid` are both
-          // `undefined` — so the very first emission for a signed-out visitor looked like a
-          // no-op re-emission, the state never left `undefined`, and the sign-in screen never
-          // rendered. Only a device with a saved session got past it.
-          setUser((prev) => (prev !== undefined && prev?.uid === u?.uid ? prev : u));
+          // `undefined` is "still resolving", and never "signed out": that is `guest`.
+          const next = u ? { uid: u.uid, email: u.email } : guest;
+          setUser((prev) => (prev?.uid === next.uid ? prev : next));
         });
     });
     return () => {
@@ -950,7 +963,7 @@ export default function App() {
    * history kept only on this machine is not lost to the switch. A failure leaves the local rail.
    */
   useEffect(() => {
-    if (!user) return;
+    if (!user || user.uid === GUEST) return;
     let gone = false;
     const since = Date.now();
     void (async () => {
@@ -1077,9 +1090,12 @@ export default function App() {
     let gone = false;
     void whichLane(user.uid).then((l) => {
       if (gone) return;
+      // With the lane, in one go: ticking a source afterwards would be another search.
+      if (l === "visitor" && !localStorage.getItem(VISITORS_SOURCES_KEY)) {
+        localStorage.setItem(VISITORS_SOURCES_KEY, "1");
+        setSettings((s) => ({ ...s, sources: [...new Set([...s.sources, ...VISITORS_SOURCES])] }));
+      }
       setLane(l);
-      // Somebody new meets the keys first: without one a search asks two sources.
-      if (l === "visitor" && Object.keys(loadKeys(user.uid)).length === 0) setShowKeys(true);
     });
     return () => {
       gone = true;
@@ -1087,6 +1103,10 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.uid]);
   const visiting = lane === "visitor";
+  const visitingRef = useRef(visiting);
+  visitingRef.current = visiting;
+  /** Why these results have no grades, for a visitor. */
+  const [gradeNote, setGradeNote] = useState<string | null>(null);
 
   const refreshUsage = useCallback(() => {
     usageFn().then((r) => setUsage(r.data)).catch(() => {});
@@ -1265,7 +1285,7 @@ export default function App() {
   }, [resp, loading, requestKey, query, asTyped, history]);
 
   useEffect(() => {
-    if (!user || !query || !corpusReady) return;
+    if (!user || !lane || !query || !corpusReady) return;
     let cancelled = false;
     // A re-run must tell the server, or the abandoned search runs to completion and bills for
     // every source twice. The framework hands the handler this signal as `stream.signal`.
@@ -1401,7 +1421,7 @@ export default function App() {
     // Deliberately narrow: the request's own value, who is asking, and whether cse has what it
     // needs. Nothing here can change without the request itself changing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.uid, requestKey, corpusReady, query, refreshUsage]);
+  }, [user?.uid, lane, requestKey, corpusReady, query, refreshUsage]);
 
   /**
    * A replay lives for one commit. Declared after the search effect, so it runs after it: the search
@@ -1518,6 +1538,7 @@ export default function App() {
     if (gradedStamp.current === stamp) return;
     gradedStamp.current = stamp;
     setGrading(true);
+    setGradeNote(null);
     gradeFn({ key, language: settings.language })
       .then(({ data }) => {
         if (data.traceEvent) setTraceStages((x) => [...x, data.traceEvent!]);
@@ -1525,9 +1546,12 @@ export default function App() {
         setInterpretation(data.interpretation ?? "");
         setDistribution(data.distribution ?? {});
       })
-      // A grading failure costs the order, not the results. There is nothing useful to say to
-      // the reader about it: the list they asked for is on the screen either way.
-      .catch((e) => console.warn("grade failed", e))
+      // A grading failure costs the order, not the results: the list they asked for is on the screen
+      // either way. Free AI has its daily end, though, and that is said.
+      .catch((e) => {
+        console.warn("grade failed", e);
+        if (visitingRef.current) setGradeNote(e instanceof Error ? e.message : String(e));
+      })
       .finally(() => setGrading(false));
   }, [resp, settings.language]);
 
@@ -2545,7 +2569,7 @@ export default function App() {
    */
   const printHeader = [
     query,
-    `sources ${settings.sources.map(sourceLabel).join(", ") || "none"}${
+    `sources ${settings.sources.filter((v) => !visiting || !resp || v in (resp.sourceStatus ?? {})).map(sourceLabel).join(", ") || "none"}${
       (resp?.pending?.length ?? 0) > 0
         ? ` (${resp!.pending!.map(sourceLabel).join(", ")} pending…)`
         : ""
@@ -2579,7 +2603,7 @@ export default function App() {
     settings.order,
     // The retrieval mode belongs on the printed copy for the same reason it belongs on screen:
     // two SERPs for one query are not comparable without it.
-    ...(settings.sources.includes("exa")
+    ...(settings.sources.includes("exa") && (!visiting || !resp || "exa" in (resp.sourceStatus ?? {}))
       ? [resp?.exaResolved ? `exa ${resp.exaResolved}` : `exa ${settings.type} (unverified)`]
       : []),
     // Printing captures what is on screen, so the printed copy has to say which page it was: ten
@@ -2733,10 +2757,11 @@ export default function App() {
 
   if (user === undefined) return <div className="center muted">…</div>;
 
-  if (!user) {
+  const signInNow = () => void signIn().catch((e) => setError(String(e)));
+  if (user.uid === GUEST && showsExample()) {
     return (
       <Suspense fallback={<div className="center muted">…</div>}>
-        <SignedOut onSignIn={() => void signIn().catch((e) => setError(String(e)))} error={error} />
+        <SignedOut onSignIn={signInNow} error={error} />
       </Suspense>
     );
   }
@@ -2848,7 +2873,7 @@ export default function App() {
             type="search"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder={domainSearchable ? `search every page of ${domainView}…` : "search…  (press / to focus)"}
+            placeholder={domainSearchable ? `search every page of ${domainView}…` : SEARCH_HINT}
             autoFocus
             autoComplete="off"
             list="history"
@@ -3006,7 +3031,7 @@ export default function App() {
             </label>
             <fieldset className="sources">
               <legend>sources</legend>
-              {SOURCE_LABELS.map(({ value, label }) => {
+              {SOURCE_LABELS.filter(({ value }) => visiting || value !== "wikipedia").map(({ value, label }) => {
                 const available = usage?.sourcesAvailable?.[value] !== false;
                 // In cse mode a source no list can narrow is not searched. The box keeps the
                 // user's non-cse choice and goes inert, rather than being silently unticked:
@@ -3263,14 +3288,18 @@ export default function App() {
                 </>
               )}
             </span>
-            <span className="muted">{user.email}</span>
+            <span className="muted">{user.email ?? "not signed in"}</span>
             <button type="button" className="ghost" onClick={clearHistory} disabled={history.length === 0}>
               clear history{history.length ? ` (${history.length})` : ""}
             </button>
             {visiting && (
               <button type="button" onClick={() => setShowKeys(true)}>your keys</button>
             )}
-            <button type="button" className="ghost" onClick={() => logOut()}>sign out</button>
+            {user.uid === GUEST ? (
+              <button type="button" onClick={signInNow}>sign in with Google</button>
+            ) : (
+              <button type="button" className="ghost" onClick={() => logOut()}>sign out</button>
+            )}
           </div>
         )}
         {asking && <p className="muted">checking what you meant…</p>}
@@ -3458,7 +3487,7 @@ export default function App() {
               onChanged={() => setDomainBump((b) => b + 1)}
             />
           ) : (
-            <MapIntro />
+            <MapIntro example={visiting} />
           )}
         </MeasuredPanel>
       )}
@@ -3470,7 +3499,7 @@ export default function App() {
         <div className="mainBody">
           <p className="muted">
             A page for a whole site lists and stores that site's text, in storage somebody pays for. Here that is the owner's, so it is theirs alone. In your own
-            copy of googlong it is yours. <a href="/">Search the web instead</a>
+            copy of googlong it is yours. <a href="/">Search the web instead</a>, or <a href="/?example">see such a map of paulgraham.com</a>.
           </p>
         </div>
       ) : domainView ? (
@@ -3486,6 +3515,9 @@ export default function App() {
           if (text) setInput(text);
           openSearch("end");
         }} />}
+        {!resp && !loading && !error && visiting && (
+          <Welcome signedIn={user.uid !== GUEST} onSignIn={signInNow} onKeys={() => setShowKeys(true)} onTry={(words) => runSearch(words)} />
+        )}
         {error && <p className="error">{error}</p>}
         {/* **The replacement is visible and reversible in the same view.**
             A derived query that drops something load-bearing searches a different question from
@@ -3593,7 +3625,8 @@ export default function App() {
                 {measuring > 0 && <> · measuring {measuring}…</>}
                 {estimating > 0 && <> · estimating {estimating}…</>}
                 {enrichPending > 0 && <> · annotating {enrichPending}…</>}
-                {grading && <> · grading…</>}
+                {grading && <> · grading…{visiting && !loadKeys(user.uid).gemini && " (free AI, up to a minute)"}</>}
+                {gradeNote && !grading && <> · {gradeNote}</>}
                 {resp.cseExhausted && <> · sources exhausted</>}
                 {notCuratedLine(skippedSources, sourceLabel) && <> · {notCuratedLine(skippedSources, sourceLabel)}</>}
                 {notReported.map((n) => (
@@ -3690,6 +3723,7 @@ export default function App() {
                     always a label asserting something nobody checked, so the label is now the
                     vendor's own answer. When Exa does not say, the card says so. */}
                 {settings.sources.includes("exa") &&
+                  (!visiting || "exa" in (resp.sourceStatus ?? {})) &&
                   (resp.exaResolved ? (
                     <> · exa: {resp.exaResolved}</>
                   ) : (
@@ -3705,7 +3739,7 @@ export default function App() {
                     ? // A partial hit: everything else came from the cache entry, so this sits
                       // where "cached" would and says which sources were actually re-run.
                       `refreshed ${resp.refreshed.map((r) => sourceLabel(r)).join(", ")}`
-                    : resp.costDollars !== null
+                    : resp.costDollars !== null && !(visiting && resp.costDollars === 0)
                       ? `$${resp.costDollars.toFixed(3)}`
                       : ""}
               </span>

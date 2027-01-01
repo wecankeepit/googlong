@@ -24,6 +24,7 @@ export async function marginaliaSearch(
     headers: { "API-Key": apiKey },
     signal: AbortSignal.timeout(8_000),
   });
+  if (res.status === 429 && apiKey === "public") throw new Error("Marginalia's free key is shared by everybody and used up at the moment; a key of your own has room");
   if (!res.ok) {
     const detail = await res.text().catch(() => "");
     throw new Error(`Marginalia ${res.status}: ${detail.slice(0, 200)}`);

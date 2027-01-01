@@ -3,22 +3,32 @@ import { logShapeOnce, type SourceResult } from "./types.js";
 
 const seen = { done: false };
 
-const GDELT = "https://api.gdeltproject.org/api/v2/tv/tv";
-/** Enough clips that grouping by program has something to group. */
-const MAX_RECORDS = 25;
+/**
+ * The search of GDELT's own TV News Explorer, as JSON. Its old service for programs ended in October 2026; this one is not
+ * documented, so an answer in another shape is an error in words and never "nothing found". It takes no more than six stations at once,
+ * and an unknown one gives nothing without saying so. Names: /assets/channels.speech.json there.
+ */
+const GDELT = "https://tvnewsexplorer.gdeltproject.org/search";
+const NATIONAL = ["CNN", "FOXNEWS", "MSNBC", "BBCNEWS", "CSPAN", "CNBC"];
+const FURTHER = ["BLOOMBERG", "FBC", "CSPAN2", "CSPAN3", "KQED", "LINKTV"];
+/** Enough mentions that grouping by program has something to group: what the Explorer's own page asks for. */
+const MAX_RECORDS = 75;
+/** Each program's runtime is a question to archive.org. */
+const MAX_PROGRAMS = 25;
 /** More jump links than this stop being navigation. */
 const MAX_CLIPS = 12;
 const RUNTIME_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
-interface GdeltClip {
-  preview_url?: string;
-  ia_show_id?: string;
-  date?: string;
-  station?: string;
-  show?: string;
-  show_date?: string;
-  preview_thumb?: string;
+/** One mention, as the Explorer gives it. `offsetPlay` is where to start listening, in seconds from the program's start. */
+interface Mention {
+  showId?: string;
+  showName?: string;
+  channel?: string;
   snippet?: string;
+  timeStampUTC?: string;
+  offset?: number;
+  offsetPlay?: number;
+  thumbURL?: string;
 }
 
 /** "01:04:00" or "64:00" or "3840.5" → seconds. */
@@ -36,19 +46,20 @@ export function parseRuntime(raw: unknown): number | null {
   return secs > 0 ? Math.round(secs) : null;
 }
 
-/**
- * How far into the program a clip sits. GDELT's `date` is the clip's moment and `show_date` the
- * program's start, so their difference is exact and present on every clip — better than the
- * `#start/` fragment, which the CSPAN `tvv` preview URLs do not carry at all.
- */
-export function offsetSec(clip: GdeltClip): number | null {
-  const frag = /#start\/(\d+(?:\.\d+)?)/.exec(clip.preview_url ?? "");
-  if (frag) return Math.round(Number(frag[1]));
-  const at = Date.parse(clip.date ?? "");
-  const start = Date.parse(clip.show_date ?? "");
-  if (!Number.isFinite(at) || !Number.isFinite(start)) return null;
-  const secs = Math.round((at - start) / 1_000);
-  return secs >= 0 && secs < 24 * 3_600 ? secs : null;
+/** Captions come in capitals: as sentences, so that a card doesn't shout. */
+export function calmly(caption: string): string {
+  const t = caption.replace(/\s+/g, " ").trim();
+  if (/\p{Ll}/u.test(t)) return t;
+  return t.toLowerCase().replace(/(^|[.?!]\s+)(\p{L})/gu, (_, before: string, first: string) => before + first.toUpperCase());
+}
+
+/** "10y", "6m", "2w" or "30d" back from `now`, as the Explorer writes a moment; null for anything else, which asks for all of it. */
+export function startOf(timespan: string, now: number): string | null {
+  const m = /^(\d{1,4})\s*(y|m|w|d)/i.exec(timespan.trim());
+  if (!m) return null;
+  const days = Number(m[1]) * { y: 365.25, m: 30.44, w: 7, d: 1 }[m[2].toLowerCase() as "y" | "m" | "w" | "d"];
+  const at = new Date(now - days * 86_400_000);
+  return Number.isFinite(at.getTime()) ? at.toISOString().slice(0, 19).replace(/\D/g, "") : null;
 }
 
 /** A program's runtime from archive.org, cached for 30 days: it never changes. */
@@ -93,7 +104,7 @@ export async function programRuntime(iaShowId: string): Promise<number | null> {
  * card per program rather than per clip: a program is the thing with a runtime, and a dozen
  * moments inside one broadcast are one result with a dozen timestamps.
  *
- * A query must carry a station scope or GDELT refuses it outright.
+ * A query must name its stations.
  */
 const RESULTS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -104,6 +115,14 @@ const RESULTS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
  * being reported.
  */
 export const GDELT_MAX_PHRASE_WORDS = 5;
+
+/** What GDELT said instead of results. A fault of its own comes as a whole web page: then its title, never its code. */
+export function said(text: string, most: number): string {
+  const t = text.trim();
+  if (!t.startsWith("<")) return t.slice(0, most);
+  const title = /<title[^>]*>([^<]*)<\/title>/i.exec(t)?.[1]?.replace(/\s+/g, " ").trim();
+  return `it answered with a web page instead of results${title ? ` ("${title.slice(0, 80)}")` : ""}`;
+}
 
 /**
  * Words that carry no meaning inside a five-word phrase. Dropping them first is what lets
@@ -168,15 +187,13 @@ export async function tvNewsSearch(
   timespan = "10y"
 ): Promise<TvSearch> {
   /**
-   * Seven days, because GDELT is slow even when it works — 12 to 25 seconds for a phrase query
-   * — free, and indexing a decade of broadcasts that do not change. Caching is also the best
-   * defence against the intermittent connect failures below.
+   * Seven days, because it is free, somebody else's, and indexes a decade of broadcasts that do not change.
    */
   const phrase = gdeltPhrase(query);
   if (phrase === null) return { results: [], phrase: null };
   // Keyed on the phrase, not the query: two queries that trim to the same five words are the
   // same GDELT search and should not be asked twice.
-  const cacheRef = db.collection("iatv").doc(`q_${sha1(`${phrase}|${market}|${timespan}`)}`);
+  const cacheRef = db.collection("iatv").doc(`x_${sha1(`${phrase}|${market}|${timespan}`)}`);
   try {
     const snap = await cacheRef.get();
     if (snap.exists) {
@@ -193,81 +210,65 @@ export async function tvNewsSearch(
   return { results, phrase };
 }
 
-async function fetchTvNews(
-  query: string,
-  market: string,
-  timespan: string
-): Promise<SourceResult[]> {
-  // Always quoted, not only when there is a space: measured 2026-09-06, a bare `semicolon`
-  // returns nothing where `"semicolon"` returns 25 clips.
-  const scoped = `"${query.replace(/"/g, "").trim()}" market:"${market}"`;
+async function ask(phrase: string, stations: string[], start: string | null): Promise<Mention[]> {
   const url = new URL(GDELT);
-  url.searchParams.set("query", scoped);
-  url.searchParams.set("mode", "clipgallery");
-  url.searchParams.set("format", "json");
-  url.searchParams.set("maxrecords", String(MAX_RECORDS));
-  url.searchParams.set("timespan", timespan);
-
-  /**
-   * Measured 2026-09-06: a phrase query over ten years takes ~12 s even when it matches
-   * nothing, so the budget is well clear of that rather than a second over it. Separately,
-   * about one connect in five from Cloud Functions fails outright — five probes a minute apart
-   * gave four successes and one `ConnectTimeoutError` — so one retry turns a one-in-five
-   * failure into roughly one in twenty-five. The budget is not cut to make a dead connect
-   * cheap: that would abandon the legitimate twelve-second case, which is the common one.
-   */
+  // Always quoted: without quotes the same words found fewer (measured 2026-12-31).
+  const params = { mode: "results", format: "json", type: "speech", query: `"${phrase.replace(/"/g, "").trim()}"`, channels: stations.join(","), limit: String(MAX_RECORDS), ...(start ? { start } : {}) };
+  for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
   let res: Response | null = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  let cause: unknown;
+  // GDELT's hosts do not always take a connection from Cloud Functions, so one that fails is tried once more.
+  for (let attempt = 0; attempt < 2 && !res; attempt++) {
     try {
-      res = await fetch(url, { signal: AbortSignal.timeout(25_000) });
-      break;
+      res = await fetch(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(12_000) });
     } catch (e) {
-      const last = attempt === 1;
+      cause = e;
       console.warn(`gdelt connect failed (attempt ${attempt + 1})`, e instanceof Error ? e.message : e);
-      if (last) throw e;
-      await new Promise((r) => setTimeout(r, 700));
+      if (attempt === 0) await new Promise((r) => setTimeout(r, 700));
     }
   }
-  if (!res) throw new Error("GDELT: no response");
-  if (!res.ok) throw new Error(`GDELT ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`);
-  const text = await res.text();
-  // GDELT answers some refusals with a bare sentence rather than JSON.
-  if (!text.trim().startsWith("{")) throw new Error(`GDELT: ${text.trim().slice(0, 160)}`);
-  // A query that matches nothing answers with a bare `{}` — no clips key at all, not an error.
-  const data = JSON.parse(text) as { clips?: GdeltClip[] };
+  if (!res) throw new Error("GDELT didn't answer", { cause });
+  const text = await res.text().catch(() => "");
+  if (!res.ok) throw new Error(`GDELT ${res.status}: ${said(text, 160)}`);
+  if (!text.trim().startsWith("{")) throw new Error(`GDELT: ${said(text, 160)}`);
+  const data = JSON.parse(text) as { status?: string; results?: Mention[] };
+  if (data.status !== "ok" || !Array.isArray(data.results)) throw new Error("GDELT: its answer has a new form");
   logShapeOnce("tv", seen, data);
+  return data.results;
+}
 
-  const byProgram = new Map<string, GdeltClip[]>();
-  for (const c of data.clips ?? []) {
-    if (!c.ia_show_id) continue;
-    const list = byProgram.get(c.ia_show_id);
-    if (list) list.push(c);
-    else byProgram.set(c.ia_show_id, [c]);
+async function fetchTvNews(phrase: string, market: string, timespan: string): Promise<SourceResult[]> {
+  const start = startOf(timespan, Date.now());
+  const mentions = await ask(phrase, NATIONAL, start);
+  if (market === "all") mentions.push(...(await ask(phrase, FURTHER, start)));
+
+  const byProgram = new Map<string, Mention[]>();
+  for (const m of mentions) {
+    if (!m.showId || !/^[\w.-]+$/.test(m.showId)) continue;
+    const list = byProgram.get(m.showId);
+    if (list) list.push(m);
+    else byProgram.set(m.showId, [m]);
   }
 
-  return [...byProgram.entries()].map(([iaShowId, clips]): SourceResult => {
+  return [...byProgram.entries()].slice(0, MAX_PROGRAMS).map(([iaShowId, clips]): SourceResult => {
     const first = clips[0];
     const hits = clips
-      .map((c) => ({ startSec: offsetSec(c), text: (c.snippet ?? "").trim() }))
-      .filter((h): h is { startSec: number; text: string } => h.startSec !== null && !!h.text)
+      .map((m) => ({ startSec: m.offsetPlay ?? m.offset, text: calmly(m.snippet ?? "") }))
+      .filter((h): h is { startSec: number; text: string } => typeof h.startSec === "number" && h.startSec >= 0 && !!h.text)
       .sort((a, b) => a.startSec - b.startSec)
       .slice(0, MAX_CLIPS);
-    // A truncated CSPAN id cannot address archive.org, so the clip's own URL stands in.
-    const detailsOk = !iaShowId.includes("...");
     return {
-      url: detailsOk
-        ? `https://archive.org/details/${encodeURIComponent(iaShowId)}`
-        : (first.preview_url ?? `https://archive.org/details/${encodeURIComponent(iaShowId)}`),
-      title: (first.show ?? iaShowId).trim(),
-      snippet: (first.snippet ?? "").trim(),
-      publishedDate: first.show_date ? first.show_date.slice(0, 10) : null,
-      author: first.station?.trim() || null,
+      url: `https://archive.org/details/${encodeURIComponent(iaShowId)}`,
+      title: (first.showName ?? iaShowId).trim(),
+      snippet: calmly(first.snippet ?? ""),
+      publishedDate: /^\d{4}-\d\d-\d\d/.exec(first.timeStampUTC ?? "")?.[0] ?? null,
+      author: first.channel?.trim() || null,
       text: null,
       source: "tv",
       kind: "broadcast",
-      channel: first.station?.trim() || undefined,
+      channel: first.channel?.trim() || undefined,
       platform: "TV News Archive",
-      thumbnail: first.preview_thumb,
+      thumbnail: first.thumbURL?.startsWith("https://archive.org/") ? first.thumbURL : undefined,
       captionHits: hits.length ? hits : undefined,
       iaShowId,
       // Clip windows are the fallback length when archive.org has no runtime.

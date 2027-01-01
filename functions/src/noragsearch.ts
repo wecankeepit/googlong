@@ -166,13 +166,8 @@ export function estimateFor(reader: Reader, t: { docs: number; tokensEst: number
   return { dollars: e.listUsd, inputTokens: e.inputTokens };
 }
 
-/**
- * Whether an estimate needs the reader's explicit yes before it is spent: over $0.50 and not covered
- * by a confirmed ceiling. Applied to the figure of what will actually be read — a scope's, when there
- * is one.
- */
-export function needsConfirmation(est: { dollars: number }, confirmedCeilingUsd: number | null): boolean {
-  return est.dollars > DEFAULT_CEILING_USD && (confirmedCeilingUsd === null || confirmedCeilingUsd < est.dollars);
+export function needsConfirmation(est: { dollars: number }, confirmedCeilingUsd: number | null, paid = false): boolean {
+  return (paid || est.dollars > DEFAULT_CEILING_USD) && (confirmedCeilingUsd === null || confirmedCeilingUsd < est.dollars);
 }
 
 /** Why a corpus (or the part of it a scope selects) cannot be read in one invocation, or null when it can. */
@@ -1006,12 +1001,13 @@ export const domainSearch = onCall<DomainSearchRequest, Promise<DomainSearchResp
       ? `Reading all ${tally.docs.toLocaleString("en-US")} documents of ${domain}`
       : `Reading the ${tally.docs.toLocaleString("en-US")} documents of ${domain} under ${scope.prefixes.join(", ")}`;
     const est = estimateFor(reader, tally, query);
-    if (needsConfirmation(est, confirmed)) {
+    if (needsConfirmation(est, confirmed, reader.kind === "grader")) {
       throw new HttpsError(
         "failed-precondition",
         `${what} is estimated at ` +
-          `$${est.dollars.toFixed(2)}${reader.kind === "decision" ? " of your plan's allowance" : ""} (at most ${fmtTokens(est.inputTokens)} tokens in). That is over the ` +
-          `$${DEFAULT_CEILING_USD.toFixed(2)} a search may spend unasked; confirm a ceiling of at least ` +
+          `$${est.dollars.toFixed(2)}${reader.kind === "decision" ? " of your plan's allowance" : ""} (at most ${fmtTokens(est.inputTokens)} tokens in). ` +
+          (reader.kind === "decision" ? `That is over the $${DEFAULT_CEILING_USD.toFixed(2)} a search may take unasked; ` : "It would be paid on your Gemini key, which googlong never does unasked; ") +
+          `confirm a ceiling of at least ` +
           `$${est.dollars.toFixed(2)} to run it.`,
         { estimateUsd: est.dollars, inputTokens: est.inputTokens, docs: tally.docs, scope }
       );
@@ -1205,7 +1201,7 @@ export const domainSearchEstimate = onCall<DomainSearchEstimateRequest, Promise<
       scopeEmpty: empty ? emptyScopeSentence(domain, scope, corpus.docs) : null,
       estimateUsd,
       ceilingUsd: DEFAULT_CEILING_USD,
-      needsConfirm: !cached && !empty && needsConfirmation({ dollars: estimateUsd }, null),
+      needsConfirm: !cached && !empty && needsConfirmation({ dollars: estimateUsd }, null, reader.kind === "grader"),
       cached,
       refusal: cached || empty ? null : capacityRefusal(tally, isWhole(scope) ? "This corpus" : "This selection"),
     };

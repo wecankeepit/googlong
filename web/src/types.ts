@@ -23,7 +23,8 @@ export type SourceName =
   | "captions"
   | "tv"
   | "film"
-  | "archive";
+  | "archive"
+  | "wikipedia";
 
 export const SOURCE_LABELS: { value: SourceName; label: string }[] = [
   { value: "exa", label: "exa" },
@@ -38,6 +39,7 @@ export const SOURCE_LABELS: { value: SourceName; label: string }[] = [
   { value: "tv", label: "tv news" },
   { value: "film", label: "film" },
   { value: "archive", label: "internet archive" },
+  { value: "wikipedia", label: "wikipedia" },
 ];
 
 /**
@@ -45,6 +47,7 @@ export const SOURCE_LABELS: { value: SourceName; label: string }[] = [
  * page and costs nothing to toggle; this one adds the source to the search on screen when ticked.
  */
 export const OPT_IN_SOURCES: SourceName[] = ["archive"];
+export const VISITORS_SOURCES: SourceName[] = ["archive", "wikipedia"];
 
 export interface SearchRequest {
   /** The page's own trace events since "go" (picker, ambiguity, derivation, the choice). Never part of the cache key. */

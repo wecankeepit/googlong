@@ -50,7 +50,7 @@ t("the page mounts each method only where callsFor names it, and each button sen
   assert.ok(s.indexOf("runDomainSearch(") > agentAt && s.indexOf("runDomainSearch(") < pageAt, "runDomainSearch is called inside AgentSection");
   // Each button names its own event.
   const btn = (label) => s.match(new RegExp(`<button[^>]*onClick=\\{\\(\\) => ask\\(\\{ type: "(\\w+)" \\}\\)\\}[^>]*>\\s*${label}\\s*</button>`))?.[1];
-  assert.equal(btn("Ask the agent"), "askAgent");
+  assert.equal(btn("Ask the agent \\(about half a cent\\)"), "askAgent");
   assert.equal(btn("Read every page"), "readAll");
   // The scope goes to all three.
   assert.match(s, /<AgentSection [^>]*scope=\{scope\}/);

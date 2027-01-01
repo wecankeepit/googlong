@@ -445,6 +445,9 @@ await t("a scope's estimate is the in-scope documents' own tokensEst, and the ce
   assert.ok(scoped.dollars < DEFAULT_CEILING_USD, `scoped ${scoped.dollars}`);
   assert.equal(needsConfirmation(whole, null), true);
   assert.equal(needsConfirmation(scoped, null), false);
+  // The grader is paid, so it asks whatever the figure, until a ceiling is confirmed.
+  assert.equal(needsConfirmation(scoped, null, true), true);
+  assert.equal(needsConfirmation(scoped, scoped.dollars, true), false);
   // A big branch: its own figure is over the ceiling, and a confirmed ceiling below it does not cover it.
   const store = await scopeTally(source, parseScope({ prefixes: ["/drugstore/"] }));
   const storeEst = estimateCost(store);

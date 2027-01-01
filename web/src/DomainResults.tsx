@@ -91,12 +91,12 @@ export default function DomainResults({ domain, query, language = "en", wpm = 23
       {!calls.includes("agent") || !calls.includes("fullEstimate") ? (
         <div className="domainActions kwAsk">
           {!calls.includes("agent") && (
-            <button type="button" onClick={() => ask({ type: "askAgent" })} title="a model reads the site's search results for you, and quotes the lines that answer; it costs about half a cent">
-              Ask the agent
+            <button type="button" onClick={() => ask({ type: "askAgent" })} title="a model reads the site's search results for you, and quotes the lines that answer; paid on your Gemini key">
+              Ask the agent (about half a cent)
             </button>
           )}
           {!calls.includes("fullEstimate") && (
-            <button type="button" onClick={() => ask({ type: "readAll" })} title="a model reads every page and grades it against your query, on your plan when it can; its estimate comes first, and above $0.50 it asks">
+            <button type="button" onClick={() => ask({ type: "readAll" })} title="a model reads every page and grades it against your query, on your plan when it can; its estimate comes first, and it asks before anything is paid">
               Read every page
             </button>
           )}
